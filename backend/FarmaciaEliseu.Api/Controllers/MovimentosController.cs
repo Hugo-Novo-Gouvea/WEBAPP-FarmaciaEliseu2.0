@@ -8,10 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FarmaciaEliseu.Api.Controllers;
 
-// Consulta movimentos (vendas) e seus itens a partir dos dados ja existentes no
-// banco. A unica escrita feita aqui e "marcar como pago", que so atualiza
-// data_pagamento/valor_pago do proprio movimento (nunca cria/exclui nada). A
-// criacao de novas vendas fica no VendasController.
 [ApiController]
 [Route("api/[controller]")]
 public class MovimentosController : ControllerBase
@@ -25,15 +21,12 @@ public class MovimentosController : ControllerBase
         _cupomService = cupomService;
     }
 
-    // A tabela de movimentos e muito grande (dezenas de milhares de linhas), entao
-    // a paginacao e a busca sao feitas no banco em vez de trazer tudo para o front.
     private async Task<PagedResult<MovimentoDto>> BuscarPaginado(
         IQueryable<Movimento> baseQuery, int page, int pageSize, string? search, bool maisAntigosPrimeiro = false)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 200);
 
-        // Só leitura: sem rastreamento de mudanças do EF (economiza CPU/RAM).
         var query = baseQuery.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -68,9 +61,6 @@ public class MovimentosController : ControllerBase
         return Ok(await BuscarPaginado(_context.Movimentos, page, pageSize, search));
     }
 
-    // Contas a receber: por pedido explicito, considera "em aberto" apenas os
-    // movimentos com data_pagamento NULL (a data sentinela legada de 1901-01-01
-    // fica de fora dessa regra por enquanto).
     [HttpGet("pendentes")]
     public async Task<ActionResult<PagedResult<MovimentoDto>>> GetPendentes(
         [FromQuery] int page = 1,
@@ -81,9 +71,6 @@ public class MovimentosController : ControllerBase
         return Ok(await BuscarPaginado(baseQuery, page, pageSize, search));
     }
 
-    // Cobrança: contas ainda em aberto (data_pagamento NULL) e vendidas há mais
-    // de X dias — mesma regra do Contas a Receber, só que filtrando por idade
-    // da dívida e mostrando as mais antigas primeiro.
     [HttpGet("cobranca")]
     public async Task<ActionResult<PagedResult<MovimentoDto>>> GetCobranca(
         [FromQuery] int dias = 30,
@@ -113,8 +100,6 @@ public class MovimentosController : ControllerBase
         return Ok(MovimentoMapper.ToDetalheDto(movimento, itens));
     }
 
-    // Gera o cupom em ESC/POS (Base64) deste movimento, para os pontos de
-    // impressao no front (Movimentacao, Vender e Contas a Receber).
     [HttpGet("{id:int}/cupom")]
     public async Task<ActionResult<CupomDto>> GetCupom(int id, [FromQuery] bool informarValor = true)
     {
@@ -142,12 +127,84 @@ public class MovimentosController : ControllerBase
         return Ok(new CupomDto(base64));
     }
 
-    // Faz o "só marca se ainda não tiver sido marcado" como uma única
-    // operação atômica no banco (ExecuteUpdateAsync com WHERE data_pagamento
-    // IS NULL), em vez de ler-depois-gravar — isso evita que duas pessoas
-    // marcando o mesmo movimento como pago ao mesmo tempo (ex.: em dois
-    // computadores) gerem qualquer inconsistência: só a primeira consegue,
-    // a segunda recebe um erro claro de conflito.
+    [HttpGet("comprovante-pagamento")]
+    public async Task<ActionResult<CupomDto>> GetComprovantePagamento(
+        [FromQuery] List<int> ids, [FromQuery] int? restoId = null)
+    {
+        var idsUnicos = ids.Distinct().ToList();
+        if (idsUnicos.Count == 0) return BadRequest("Informe as vendas que foram pagas.");
+
+        var movimentos = await _context.Movimentos
+            .AsNoTracking()
+            .Where(m => idsUnicos.Contains(m.MovimentosId))
+            .ToListAsync();
+
+        if (movimentos.Count != idsUnicos.Count) return NotFound("Alguma das vendas não foi encontrada.");
+        if (movimentos.Any(m => m.DataPagamento == null))
+            return BadRequest("Alguma das vendas ainda não foi paga.");
+
+        var clientesIds = movimentos.Select(m => m.ClientesId).Distinct().ToList();
+        if (clientesIds.Count > 1) return BadRequest("As vendas pertencem a clientes diferentes.");
+
+        Movimento? resto = null;
+        if (restoId is not null)
+        {
+            resto = await _context.Movimentos.AsNoTracking().FirstOrDefaultAsync(m => m.MovimentosId == restoId);
+            if (resto is null) return NotFound("A venda de resto de conta não foi encontrada.");
+            if (resto.ClientesId != clientesIds[0])
+                return BadRequest("O resto de conta pertence a outro cliente.");
+        }
+
+        var itens = await _context.ItensPorMovimento
+            .AsNoTracking()
+            .Where(i => idsUnicos.Contains(i.MovimentosId!.Value))
+            .OrderBy(i => i.ProdutosDescricao)
+            .ToListAsync();
+
+        var vendas = movimentos
+            .OrderBy(m => m.DataVenda)
+            .ThenBy(m => m.MovimentosId)
+            .Select(m =>
+            {
+                var itensDaVenda = itens.Where(i => i.MovimentosId == m.MovimentosId).ToList();
+                var valor = Math.Round(itensDaVenda.Sum(i => i.PrecoTotalDiaVenda ?? 0), 2, MidpointRounding.AwayFromZero);
+                return new ComprovanteVenda(
+                    m.CodigoMovimento, m.DataVenda, valor, itensDaVenda.Select(MovimentoMapper.ToItemDto).ToList());
+            })
+            .ToList();
+
+        var totalDasVendas = vendas.Sum(v => v.Valor);
+        var valorRestante = Math.Round(resto?.ValorTotal ?? 0, 2, MidpointRounding.AwayFromZero);
+
+        int? codigoFichario = null;
+        string? nomeCliente = movimentos[0].ClientesNome;
+        if (clientesIds[0] != null)
+        {
+            var cliente = await _context.Clientes
+                .AsNoTracking()
+                .Where(c => c.ClientesId == clientesIds[0])
+                .Select(c => new { c.Nome, c.CodigoFichario })
+                .FirstOrDefaultAsync();
+            if (cliente is not null)
+            {
+                codigoFichario = cliente.CodigoFichario;
+                nomeCliente = cliente.Nome ?? nomeCliente;
+            }
+        }
+
+        var comprovante = new ComprovantePagamento(
+            nomeCliente,
+            codigoFichario,
+            movimentos.Max(m => m.DataPagamento),
+            vendas,
+            totalDasVendas,
+            totalDasVendas - valorRestante,
+            valorRestante,
+            resto?.CodigoMovimento);
+
+        return Ok(new CupomDto(_cupomService.GerarBase64ComprovantePagamento(comprovante)));
+    }
+
     [HttpPost("{id:int}/marcar-pago")]
     public async Task<ActionResult<MovimentoDto>> MarcarComoPago(int id)
     {
@@ -172,10 +229,6 @@ public class MovimentosController : ControllerBase
         return Ok(MovimentoMapper.ToDto(movimento));
     }
 
-    // Cancela uma venda: soft delete do movimento e de todos os itens dele
-    // (nunca DELETE FROM). O movimento cancelado some de todas as telas
-    // (Movimentação, Contas a Receber, Cobrança, Dashboard) porque essas
-    // consultas já filtram deletado = false.
     [HttpPost("{id:int}/cancelar")]
     public async Task<IActionResult> Cancelar(int id)
     {

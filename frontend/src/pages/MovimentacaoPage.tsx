@@ -20,8 +20,6 @@ import { useMovimentoDetalhe } from '../hooks/useMovimentoDetalhe'
 import { MovimentoDetalheDialog } from '../components/MovimentoDetalheDialog'
 import { getErrorMessage } from '../utils/errors'
 
-// A busca digitada só dispara a chamada à API depois desse intervalo sem teclas
-// novas, para não fazer uma requisição a cada caractere.
 const SEARCH_DEBOUNCE_MS = 400
 
 export function MovimentacaoPage() {

@@ -165,9 +165,6 @@ export function Layout() {
         component="main"
         sx={{
           flexGrow: 1,
-          // Sem isto o conteúdo (tabelas largas) estica o flex container em vez
-          // de rolar dentro do próprio TableContainer, e a página inteira sai
-          // maior que a tela no celular.
           minWidth: 0,
           p: { xs: 2, md: 3 },
           bgcolor: 'background.default',

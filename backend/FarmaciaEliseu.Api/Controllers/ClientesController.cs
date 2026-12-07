@@ -42,7 +42,6 @@ public class ClientesController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<ClienteDto>> Create(ClienteCreateDto dto)
     {
-        // O nome é o único dado que a farmácia exige de um cliente.
         if (string.IsNullOrWhiteSpace(dto.Nome)) return BadRequest("Informe o nome do cliente.");
 
         var now = DateTime.Now;
@@ -89,7 +88,6 @@ public class ClientesController : ControllerBase
         return Ok(ToDto(cliente));
     }
 
-    // Soft delete: apenas marca "deletado = true". Nunca executa DELETE FROM.
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

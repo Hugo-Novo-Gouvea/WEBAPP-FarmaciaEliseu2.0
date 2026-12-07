@@ -8,19 +8,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FarmaciaEliseu.Api.Controllers;
 
-// PDV: cria um novo movimento (venda) com seus itens.
-//
-// A tabela "movimentos" nao tem uma coluna de forma de pagamento, entao ela e
-// representada com as colunas que ja existem, do mesmo jeito que o Contas a
-// Receber ja usa:
-//   - "dinheiro" (pago na hora)  -> data_pagamento = agora, valor_pago = valor_total
-//   - "marcar"   (fiado em aberto) -> data_pagamento = NULL, valor_pago = 0
 [ApiController]
 [Route("api/[controller]")]
 public class VendasController : ControllerBase
 {
     private const string FormaPagamentoDinheiro = "dinheiro";
     private const string FormaPagamentoMarcar = "marcar";
+    private const int ClienteAvulsoId = 1;
 
     private readonly FarmaciaContext _context;
 
@@ -55,6 +49,11 @@ public class VendasController : ControllerBase
 
         var cliente = await _context.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.ClientesId == dto.ClientesId);
         if (cliente is null) return BadRequest("Cliente não encontrado.");
+
+        if (formaPagamento == FormaPagamentoMarcar && cliente.ClientesId == ClienteAvulsoId)
+        {
+            return BadRequest("Cliente avulso não pode comprar em \"Marcar\". Use Dinheiro ou selecione um cliente cadastrado.");
+        }
 
         var funcionario = await _context.Funcionarios.AsNoTracking().FirstOrDefaultAsync(f => f.FuncionariosId == dto.FuncionariosId);
         if (funcionario is null) return BadRequest("Funcionário não encontrado.");

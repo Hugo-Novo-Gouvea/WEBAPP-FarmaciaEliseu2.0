@@ -1,10 +1,3 @@
-# =====================================================================
-#  FARMACIA DO ELISEU - INSTALACAO NO SERVIDOR
-#  Rode este arquivo com o botao direito > "Executar com o PowerShell"
-#  OU num PowerShell aberto COMO ADMINISTRADOR.
-#  Faz tudo: copia o programa, pede a senha do banco, cria o servico do
-#  Windows, libera a porta no firewall e agenda o backup diario.
-# =====================================================================
 param(
     [string]$Destino = "C:\FarmaciaEliseu",
     [string]$HoraDoBackup = "23:30",
@@ -26,7 +19,6 @@ function Aviso($texto) { Write-Host "  !!  $texto" -ForegroundColor Yellow }
 
 Titulo "FARMACIA DO ELISEU - INSTALACAO NO SERVIDOR"
 
-# --- 0. Precisa ser Administrador ---------------------------------------
 $souAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
             ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $souAdmin) {
@@ -40,11 +32,9 @@ if (-not $souAdmin) {
 }
 Bom "Rodando como Administrador."
 
-# --- 1. Confere se os arquivos do programa estao aqui --------------------
 Titulo "1/7  Conferindo os arquivos do pendrive"
 $exeBackend = Join-Path $origem "backend\FarmaciaEliseu.Api.exe"
 if (-not (Test-Path $exeBackend)) {
-    # Caso classico: o "Extrair tudo" do Windows criou uma pasta dentro da outra.
     $aninhado = Join-Path $origem "FarmaciaEliseu-Instalacao\backend\FarmaciaEliseu.Api.exe"
     if (Test-Path $aninhado) {
         Write-Host ""
@@ -59,7 +49,6 @@ if (-not (Test-Path $exeBackend)) {
 }
 Bom "Programa encontrado."
 
-# --- 2. Confere o PostgreSQL ---------------------------------------------
 Titulo "2/7  Conferindo o PostgreSQL"
 $servicoPg = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($servicoPg) {
@@ -77,7 +66,6 @@ if ($servicoPg) {
     if ($continuar -ne "S" -and $continuar -ne "s") { exit 1 }
 }
 
-# --- 3. Copia o programa --------------------------------------------------
 Titulo "3/7  Copiando o programa para $Destino"
 $servicoAntigo = Get-Service -Name "FarmaciaEliseuBackend" -ErrorAction SilentlyContinue
 if ($servicoAntigo -and $servicoAntigo.Status -eq "Running") {
@@ -86,9 +74,6 @@ if ($servicoAntigo -and $servicoAntigo.Status -eq "Running") {
     Start-Sleep -Seconds 3
 }
 
-# Se este servidor tambem imprime, o agente de impressao roda a partir de
-# $Destino\print-agent e o Windows trava o .exe dele: sem parar o servico a
-# copia logo abaixo falha. Ele e religado assim que a copia termina.
 $agente = Get-Service -Name "FarmaciaEliseuPrintAgent" -ErrorAction SilentlyContinue
 $agenteEstavaRodando = $agente -and $agente.Status -eq "Running"
 if ($agenteEstavaRodando) {
@@ -97,9 +82,6 @@ if ($agenteEstavaRodando) {
     Start-Sleep -Seconds 2
 }
 
-# Guarda a configuracao existente (senha do banco) para nao perder numa
-# atualizacao. Mas so reaproveita se ela for VALIDA - senao uma instalacao
-# que falhou antes ficaria presa repetindo a mesma configuracao quebrada.
 $configExistente = Join-Path $Destino "backend\appsettings.Production.json"
 $configSalva = $null
 if (Test-Path $configExistente) {
@@ -108,8 +90,6 @@ if (Test-Path $configExistente) {
     try {
         $texto = ($conteudo | ConvertFrom-Json).ConnectionStrings.FarmaciaEliseu
         if ($texto) {
-            # Se a linha de conexao estiver malformada (ex.: senha com ';'
-            # sem aspas), isto lanca excecao - exatamente o que queremos pegar.
             $b = New-Object System.Data.Common.DbConnectionStringBuilder
             $b.set_ConnectionString($texto)
             if ($b['database'] -and $b['username']) { $valida = $true }
@@ -138,11 +118,9 @@ if ($agenteEstavaRodando) {
     Bom "Agente de impressao religado."
 }
 
-# --- 4. Dados do banco ----------------------------------------------------
 Titulo "4/7  Configurando o acesso ao banco de dados"
 $arquivoConfig = Join-Path $Destino "backend\appsettings.Production.json"
 
-# Acha o psql para conseguir TESTAR a conexao antes de criar o servico.
 $psql = $null
 $achados = Get-ChildItem -Path "C:\Program Files\PostgreSQL" -Filter "psql.exe" -Recurse -ErrorAction SilentlyContinue |
            Sort-Object FullName -Descending
@@ -174,7 +152,6 @@ if ($configSalva) {
         $senhaPg = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
 
-        # TESTA ANTES de gravar qualquer coisa ou criar servico.
         if ($psql) {
             Write-Host ""
             Passo "Testando a conexao com o banco..."
@@ -189,7 +166,6 @@ if ($configSalva) {
                 Write-Host "  NAO CONSEGUI CONECTAR. O erro exato foi:" -ForegroundColor Red
                 Write-Host "  $($saida -join "`n  ")" -ForegroundColor Red
                 Write-Host ""
-                # Se a senha estiver certa mas o banco nao existir, mostra os que existem.
                 $listaBancos = & $psql -U $usuarioPg -h $hostPg -p $portaPg -d postgres -t -A -c "SELECT datname FROM pg_database WHERE datistemplate = false" 2>&1
                 if ($LASTEXITCODE -eq 0) {
                     Write-Host "  A senha esta CERTA. Os bancos que existem neste servidor sao:" -ForegroundColor Yellow
@@ -214,14 +190,11 @@ if ($configSalva) {
         }
     }
 
-    # A senha vai entre aspas simples: sem isso, senha com ';' ou '=' quebra a
-    # string de conexao (erro "Format of the initialization string...").
     $senhaEscapada = $senhaPg -replace "'", "''"
     $conexao = "Host=$hostPg;Port=$portaPg;Database=$bancoPg;Username=$usuarioPg;Password='$senhaEscapada'"
     $json = [ordered]@{ ConnectionStrings = [ordered]@{ FarmaciaEliseu = $conexao } } | ConvertTo-Json -Depth 3
     $json | Set-Content -Path $arquivoConfig -Encoding utf8
 
-    # Confere de verdade em vez de so dizer que gravou.
     if (Test-Path $arquivoConfig) {
         Bom "Configuracao gravada e confirmada em:"
         Write-Host "      $arquivoConfig" -ForegroundColor White
@@ -231,7 +204,6 @@ if ($configSalva) {
     }
 }
 
-# --- 5. Cria o servico do Windows ----------------------------------------
 Titulo "5/7  Criando o servico do Windows"
 $nomeServico = "FarmaciaEliseuBackend"
 $exeInstalado = Join-Path $Destino "backend\FarmaciaEliseu.Api.exe"
@@ -249,12 +221,10 @@ New-Service -Name $nomeServico `
     -Description "Sistema da Farmacia do Eliseu (tela + API), porta 5080." `
     -StartupType Automatic | Out-Null
 
-# Reinicia sozinho se travar ou cair
 sc.exe failure $nomeServico reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 Start-Service -Name $nomeServico
 Bom "Servico criado e iniciado (inicia sozinho com o Windows)."
 
-# --- 6. Firewall ----------------------------------------------------------
 Titulo "6/7  Liberando a porta 5080 no Firewall do Windows"
 $regra = Get-NetFirewallRule -DisplayName "Farmacia Eliseu (5080)" -ErrorAction SilentlyContinue
 if ($regra) {
@@ -265,7 +235,6 @@ if ($regra) {
     Bom "Porta 5080 liberada (os outros computadores da rede ja conseguem acessar)."
 }
 
-# --- 7. Backup automatico -------------------------------------------------
 Titulo "7/7  Backup automatico do banco"
 if ($PularBackup) {
     Aviso "Pulado (voce usou -PularBackup)."
@@ -280,7 +249,6 @@ if ($PularBackup) {
         Aviso "  $arquivoConfig"
     }
 } else {
-    # Guarda a senha localmente para o pg_dump rodar sozinho de madrugada
     $linhaPgpass = "localhost:5432:FarmaciaEliseu:${usuarioPg}:${senhaPg}"
     foreach ($base in @($env:APPDATA, "C:\Windows\System32\config\systemprofile\AppData\Roaming")) {
         try {
@@ -303,7 +271,6 @@ if ($PularBackup) {
     Bom "Backup agendado todo dia as $HoraDoBackup, em $Destino\backups."
 }
 
-# --- Teste final ----------------------------------------------------------
 Titulo "CONFERINDO SE FUNCIONOU"
 Passo "Esperando o sistema subir..."
 $funcionou = $false
@@ -342,9 +309,6 @@ if ($funcionou) {
     Write-Host ""
     Write-Host "  Vou descobrir o motivo exato agora..." -ForegroundColor Yellow
 
-    # O app SEMPRE abre a porta, mesmo sem conseguir falar com o banco - o erro
-    # so aparece na primeira requisicao. Entao rodamos ele na mao, numa porta
-    # separada, forcamos uma chamada e capturamos o erro de verdade.
     Stop-Service $nomeServico -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
 

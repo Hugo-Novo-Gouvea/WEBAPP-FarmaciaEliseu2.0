@@ -14,7 +14,9 @@ servidor). Qualquer outro dado preenchido é guardado.
 
 **Cliente avulso**: quem só quer comprar, sem cadastro, é lançado no cliente de
 `id = 1` ("CLIENTE NAO INFORMADO"). Na tela de venda é o botão "Avulso".
-Também dá para cadastrar um cliente novo direto da venda (botão ao lado da
+Como ninguém consegue cobrar uma dívida sem nome, o avulso **só compra em
+Dinheiro**: nunca fica devendo (nem por venda "Marcar", nem por "Resto de
+Conta"). Também dá para cadastrar um cliente novo direto da venda (botão ao lado da
 busca).
 
 ### Funcionários
@@ -25,8 +27,11 @@ obrigatório.
 
 ### Produtos
 Preço, nome, código de barras e o que mais for útil para vender. Obrigatórios:
-descrição, preço de venda e código de barras. A busca da tela procura por
-descrição e por código de barras.
+descrição, preço de venda e código de barras. A tela mostra 25 por página
+(paginação no servidor, são ~60 mil) e a busca procura por descrição e por
+código de barras. Em toda busca de produto por nome, acento e apóstrofo não
+importam: "dipirona sódica" acha "DIPIRONA SODICA", "johnson's" acha
+"JOHNSONS".
 
 Não há controle de estoque: a tabela de produtos do banco não tem coluna de
 quantidade (já era assim no sistema antigo, e a estrutura do banco não pode ser
@@ -38,7 +43,9 @@ Antes dos itens, a pessoa escolhe:
 - **Cliente** (busca pelo nome) ou **Avulso**;
 - **Funcionário** que está vendendo;
 - **Forma de pagamento**: "Dinheiro" ou "Marcar" (fiado). Abre em "Marcar",
-  que é o caso mais comum;
+  que é o caso mais comum. Escolher o **Avulso** troca para "Dinheiro" e
+  desabilita o "Marcar" (trocar depois para um cliente cadastrado reabilita,
+  mas não volta sozinho para "Marcar");
 - **Informar valor**: se o cupom sai com os valores ou só com quantidade e
   descrição. Abre em "Não".
 
@@ -49,7 +56,8 @@ Antes dos itens, a pessoa escolhe:
    - Achou pelo código de barras: vai direto para o passo 2.
    - Não é código de barras: abre a lista de produtos com aquele nome. Um
      mesmo remédio costuma ter dezenas de apresentações (DIPIRONA tem ~100 no
-     cadastro real), então a lista mostra até 200, o foco já cai no primeiro,
+     cadastro real), então a lista mostra até 200, com os nomes que começam
+     com o que foi digitado em primeiro lugar, o foco já cai no primeiro,
      as setas andam e o Enter escolhe. Várias palavras afinam a busca em
      qualquer ordem ("dipirona gotas" = "gotas dipirona"). Esc fecha e devolve
      o termo ao campo para refinar.
@@ -77,7 +85,8 @@ pergunta se quer imprimir.
 ## Impressão
 
 Três pontos imprimem cupom: ao **finalizar a venda**, ao **acertar um fiado**
-(Contas a Receber) e na **Movimentação** (reimpressão). Em todos, depois de
+(Contas a Receber, comprovante de pagamento com todas as vendas quitadas) e
+na **Movimentação** (reimpressão). Em todos, depois de
 cada via a pergunta se repete ("imprimir novamente?") até a pessoa responder
 não — assim ela tira quantas vias quiser.
 
@@ -106,6 +115,9 @@ Quando o cliente volta para pagar o que comprou em "Marcar":
    - **Dar Baixa**: paga exatamente o que foi marcado;
    - **Resto de Conta**: o cliente entrega um valor qualquer (ex.: deve 1.000
      e paga 500). Informa quanto foi pago.
+   - Para o **cliente avulso** só existe Dar Baixa em vendas inteiras: "Resto
+     de Conta" fica desabilitado, e marcar só parte dos itens de uma venda
+     trava o Dar Baixa (sobraria dívida no avulso).
 
 Como o banco não guarda pagamento por item, a baixa age na **venda**: as vendas
 dos itens marcados são fechadas, e a diferença entre o total delas e o que foi
@@ -113,8 +125,11 @@ pago vira uma **venda nova em aberto com um item "RESTO DE CONTA"**. É
 exatamente como o sistema antigo fazia. A tela mostra antes de confirmar
 quantas vendas serão fechadas e quanto vira resto de conta.
 
-Depois da baixa, oferece o cupom: o do resto de conta (o que o cliente ainda
-deve), ou o da venda quitada quando não sobrou nada.
+Depois da baixa, oferece um **comprovante de pagamento** único com **todas**
+as vendas fechadas naquela baixa (DOC, data, itens e valor de cada uma), o
+total das vendas, o **valor pago** e, se sobrou, quanto **fica devendo** e o
+DOC do resto de conta. (Antes saía só o cupom de uma das vendas, e o
+funcionário cobrou só o valor dela — ver `docs/decisoes.md`.)
 
 ## Outras telas
 

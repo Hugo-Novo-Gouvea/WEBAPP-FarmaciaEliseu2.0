@@ -41,7 +41,6 @@ public class FuncionariosController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<FuncionarioDto>> Create(FuncionarioCreateDto dto)
     {
-        // Funcionário só existe para identificar quem fez a venda: o nome basta.
         if (string.IsNullOrWhiteSpace(dto.Nome)) return BadRequest("Informe o nome do funcionário.");
 
         var now = DateTime.Now;
@@ -76,7 +75,6 @@ public class FuncionariosController : ControllerBase
         return Ok(ToDto(funcionario));
     }
 
-    // Soft delete: apenas marca "deletado = true". Nunca executa DELETE FROM.
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

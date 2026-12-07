@@ -10,8 +10,6 @@ const columns: ColumnConfig<Produto>[] = [
   { key: 'laboratorio', label: 'Laboratório' },
 ]
 
-// precoCompra saiu da tela (informação antiga que não é mais usada). Cadastro
-// novo grava 0; na edição o valor que já existe no banco é preservado.
 const fields: FieldConfig<ProdutoInput>[] = [
   { key: 'descricao', label: 'Descrição', type: 'text', required: true },
   { key: 'precoVenda', label: 'Preço de Venda', type: 'number', required: true, format: formatMoney },
@@ -60,7 +58,7 @@ export function ProdutosPage() {
       api={produtosApi}
       emptyInput={emptyInput}
       toInput={toInput}
-      searchKeys={['descricao', 'codigoBarras']}
+      searchPlaceholder="Buscar por descrição ou código de barras..."
     />
   )
 }

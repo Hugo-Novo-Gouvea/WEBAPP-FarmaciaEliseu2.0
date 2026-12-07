@@ -37,7 +37,6 @@ interface MovimentoDetalheDialogProps {
   onClose: () => void
   onCancelado?: () => void
   actions?: ReactNode
-  /** Só consulta: esconde Cancelar Venda e Imprimir. */
   somenteLeitura?: boolean
 }
 

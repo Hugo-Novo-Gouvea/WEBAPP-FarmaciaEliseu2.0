@@ -3,8 +3,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FarmaciaEliseu.Api.Data;
 
-// DbContext somente para as tabelas ja existentes no banco FarmaciaEliseu.
-// Nao usa migrations: o schema e mapeado via Fluent API para as tabelas/colunas reais.
 public class FarmaciaContext : DbContext
 {
     public FarmaciaContext(DbContextOptions<FarmaciaContext> options) : base(options)
@@ -17,8 +15,15 @@ public class FarmaciaContext : DbContext
     public DbSet<Movimento> Movimentos => Set<Movimento>();
     public DbSet<ItemPorMovimento> ItensPorMovimento => Set<ItemPorMovimento>();
 
+    public static string Translate(string texto, string de, string para) =>
+        throw new NotSupportedException("Só pode ser usado dentro de consultas do EF.");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(typeof(FarmaciaContext).GetMethod(nameof(Translate))!)
+            .HasName("translate")
+            .IsBuiltIn();
+
         modelBuilder.Entity<Cliente>(entity =>
         {
             entity.ToTable("clientes");

@@ -1,11 +1,12 @@
 import { apiClient } from './client'
 import type { Produto, ProdutoInput } from '../types/Produto'
+import type { PagedResult } from '../types/PagedResult'
 
-// Mesmo valor de ProdutosController.LimiteBuscaPorNome no backend.
 export const LIMITE_BUSCA_POR_NOME = 200
 
 export const produtosApi = {
-  getAll: () => apiClient.get<Produto[]>('/produtos').then((r) => r.data),
+  getPage: (params: { page: number; pageSize: number; search?: string }) =>
+    apiClient.get<PagedResult<Produto>>('/produtos', { params }).then((r) => r.data),
   getById: (id: number) => apiClient.get<Produto>(`/produtos/${id}`).then((r) => r.data),
   create: (data: ProdutoInput) => apiClient.post<Produto>('/produtos', data).then((r) => r.data),
   update: (id: number, data: ProdutoInput) =>
