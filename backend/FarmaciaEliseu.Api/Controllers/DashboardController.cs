@@ -6,8 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FarmaciaEliseu.Api.Controllers;
 
-// Resumo para a tela inicial: numeros de hoje e as vendas mais recentes.
-// Somente leitura.
 [ApiController]
 [Route("api/[controller]")]
 public class DashboardController : ControllerBase
@@ -49,10 +47,6 @@ public class DashboardController : ControllerBase
         return Ok(dto);
     }
 
-    // Fechamento de caixa de um dia: total vendido, quanto entrou em dinheiro
-    // na hora, quanto ficou pendente (fiado) das vendas do dia, quanto foi
-    // recebido no dia de dívidas de dias anteriores, e um resumo por
-    // funcionário. Somente leitura — não altera nada.
     [HttpGet("fechamento")]
     public async Task<ActionResult<FechamentoCaixaDto>> GetFechamento([FromQuery] DateTime? data = null)
     {
@@ -63,8 +57,6 @@ public class DashboardController : ControllerBase
         var vendasNoDiaCount = await vendasNoDia.CountAsync();
         var vendasNoDiaTotal = await vendasNoDia.SumAsync(m => (decimal?)m.ValorTotal) ?? 0;
 
-        // "Dinheiro" grava data_pagamento no mesmo instante de data_venda; como
-        // já está restrito às vendas do dia, basta checar que foi pago.
         var recebidoDinheiro = vendasNoDia.Where(m => m.DataPagamento != null);
         var recebidoDinheiroCount = await recebidoDinheiro.CountAsync();
         var recebidoDinheiroTotal = await recebidoDinheiro.SumAsync(m => (decimal?)m.ValorTotal) ?? 0;

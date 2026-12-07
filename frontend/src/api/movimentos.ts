@@ -17,5 +17,12 @@ export const movimentosApi = {
     apiClient
       .get<{ base64: string }>(`/movimentos/${id}/cupom`, { params: { informarValor } })
       .then((r) => r.data.base64),
+  getComprovantePagamento: (ids: number[], restoId: number | null) =>
+    apiClient
+      .get<{ base64: string }>('/movimentos/comprovante-pagamento', {
+        params: { ids, restoId: restoId ?? undefined },
+        paramsSerializer: { indexes: null },
+      })
+      .then((r) => r.data.base64),
   cancelar: (id: number) => apiClient.post(`/movimentos/${id}/cancelar`),
 }

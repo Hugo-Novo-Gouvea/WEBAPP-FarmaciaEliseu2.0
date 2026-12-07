@@ -8,8 +8,6 @@ const fields: FieldConfig<FuncionarioInput>[] = [
   { key: 'nome', label: 'Nome', type: 'text', required: true },
 ]
 
-// codigoAntigo saiu da tela (dado do sistema antigo). Cadastro novo grava 0;
-// na edição o valor que já existe no banco é preservado.
 const emptyInput: FuncionarioInput = {
   nome: '',
   codigoAntigo: '0',

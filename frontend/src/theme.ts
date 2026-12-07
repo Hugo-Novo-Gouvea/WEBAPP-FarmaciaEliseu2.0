@@ -1,8 +1,5 @@
 import { createTheme } from '@mui/material/styles'
 
-// Paleta de farmácia: vermelho escurecido, porém com mais saturação/brilho
-// (não chapado), e branco suave (levemente quente, não branco puro), com
-// texto em cinza-escuro em vez de preto puro para reduzir o contraste agressivo.
 export const theme = createTheme({
   palette: {
     mode: 'light',

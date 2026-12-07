@@ -13,15 +13,6 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
 
-  <!-- No "dotnet publish", builda o frontend (npm run build) e copia o
-       resultado DIRETO para a pasta de publicação (não para wwwroot do
-       projeto-fonte) — o mecanismo de "static web assets" do ASP.NET Core
-       decide o que vai pro publish durante o Build, que roda antes deste
-       alvo, então copiar em wwwroot do projeto não seria incluído a tempo.
-       Copiando depois de "Publish", direto em $(PublishDir)wwwroot,
-       funciona independente disso. Não roda no "dotnet build" comum nem no
-       "dotnet run" de desenvolvimento (que continua usando "npm run dev"
-       separado). -->
   <Target Name="BuildFrontend" AfterTargets="Publish">
     <Exec Command="npm run build" WorkingDirectory="$(ProjectDir)..\..\frontend" />
     <ItemGroup>

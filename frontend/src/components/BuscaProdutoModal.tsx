@@ -22,17 +22,10 @@ interface BuscaProdutoModalProps {
   onSelect: (produto: Produto) => void
 }
 
-// Lista de produtos encontrados pelo nome digitado no PDV. Um mesmo remédio
-// costuma ter dezenas de apresentações, então a escolha é feita pelo
-// teclado — o foco já cai no primeiro item, as setas andam e o Enter
-// escolhe — sem o operador precisar largar o teclado para usar o mouse.
 export function BuscaProdutoModal({ open, termo, resultados, loading, onClose, onSelect }: BuscaProdutoModalProps) {
   const atingiuLimite = resultados.length >= LIMITE_BUSCA_POR_NOME
 
   return (
-    // disableRestoreFocus: ao escolher, quem decide o foco é a tela de venda
-    // (vai para a quantidade). Sem isso o Dialog devolveria o foco ao campo
-    // de código de barras logo depois.
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" disableRestoreFocus>
       <DialogTitle sx={{ pb: 1 }}>
         Resultados para "{termo}"

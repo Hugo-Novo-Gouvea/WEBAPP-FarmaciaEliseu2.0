@@ -3,9 +3,6 @@ using System.Text;
 
 namespace FarmaciaEliseu.PrintAgent;
 
-// Envia bytes crus (ESC/POS) direto para uma impressora instalada no Windows,
-// sem passar pelo driver/rasterizador de texto comum. Baseado no padrao
-// classico da Microsoft para impressao RAW via winspool.drv (KB322091).
 public static class RawPrinterHelper
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]

@@ -56,8 +56,6 @@ export function VenderPage() {
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([])
 
-  // Padrões pedidos pela farmácia: a maioria das vendas é fiado, e o cupom
-  // normalmente sai sem valor.
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('marcar')
   const [informarValor, setInformarValor] = useState<'sim' | 'nao'>('nao')
   const [clienteSelecionado, setClienteSelecionado] = useState<Cliente | null>(null)
@@ -65,10 +63,7 @@ export function VenderPage() {
 
   const [codigoBarras, setCodigoBarras] = useState('')
   const [quantidade, setQuantidade] = useState('1')
-  // Desconto (em %) da linha que está sendo digitada: é o terceiro passo do
-  // fluxo (produto -> Enter -> quantidade -> Enter -> desconto -> Enter -> entra na tabela).
   const [descontoInput, setDescontoInput] = useState('')
-  // Produto lido pelo leitor, esperando a quantidade antes de entrar no carrinho.
   const [produtoPendente, setProdutoPendente] = useState<Produto | null>(null)
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([])
   const [chaveEditando, setChaveEditando] = useState<string | null>(null)
@@ -89,20 +84,21 @@ export function VenderPage() {
   const quantidadeRef = useRef<HTMLInputElement>(null)
   const descontoRef = useRef<HTMLInputElement>(null)
 
-  // Começa sem cliente selecionado de propósito: se já viesse preenchido, é
-  // fácil esquecer de trocar e lançar a venda no cliente errado.
   useEffect(() => {
     clientesApi.getAll().then(setClientes)
     funcionariosApi.getAll().then(setFuncionarios)
   }, [])
 
   const clienteAvulso = clientes.find((c) => c.clientesId === CLIENTE_AVULSO_ID) ?? null
+  const ehAvulso = clienteSelecionado?.clientesId === CLIENTE_AVULSO_ID
+
+  const selecionarCliente = (cliente: Cliente | null) => {
+    setClienteSelecionado(cliente)
+    if (cliente?.clientesId === CLIENTE_AVULSO_ID) setFormaPagamento('dinheiro')
+  }
 
   const adicionarAoCarrinho = (produto: Produto, qtd: number, descontoPercentual: number) => {
     setCarrinho((prev) => {
-      // Só junta na mesma linha quando nenhum dos dois lados tem desconto.
-      // Com desconto, somar as quantidades perderia o abatimento de uma das
-      // leituras — então cada leitura vira a sua própria linha.
       const existente =
         descontoPercentual === 0
           ? prev.find((item) => item.produtosId === produto.produtosId && item.descontoPercentual === 0)
@@ -160,9 +156,6 @@ export function VenderPage() {
     setNovoClienteAberto(false)
   }
 
-  // O leitor de código de barras dispara Enter sozinho. Aqui isso NÃO adiciona
-  // o item ainda: guarda o produto e joga o foco na quantidade, que é onde o
-  // operador confirma (com Enter ou no botão Adicionar).
   const handleCodigoBarrasKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
     const termo = codigoBarras.trim()
@@ -195,8 +188,6 @@ export function VenderPage() {
     }, 0)
   }
 
-  // Passo 2 -> 3 do fluxo: confirmada a quantidade, o foco vai para o desconto
-  // em vez de já jogar o item na tabela.
   const irParaDesconto = () => {
     if (!produtoPendente) return
     descontoRef.current?.focus()
@@ -223,10 +214,6 @@ export function VenderPage() {
     prepararProduto(produto)
   }
 
-  // Todo desconto da venda agora é desconto de linha, informado no próprio
-  // fluxo de entrada do produto. Arredondar linha a linha aqui (e não só no
-  // final) faz o total da tela ser exatamente o que vai para o banco e para o
-  // cupom — com desconto percentual a conta sai com fração de centavo.
   const linhas = carrinho.map((item) => {
     const bruto = emCentavos(calcularBrutoItem(item))
     const liquido = emCentavos(calcularTotalItem(item))
@@ -243,6 +230,10 @@ export function VenderPage() {
       setErro('Selecione um cliente.')
       return
     }
+    if (ehAvulso && formaPagamento === 'marcar') {
+      setErro('Cliente avulso não pode comprar em "Marcar". Use Dinheiro ou selecione um cliente cadastrado.')
+      return
+    }
     if (!funcionarioId) {
       setErro('Selecione um funcionário.')
       return
@@ -254,9 +245,6 @@ export function VenderPage() {
 
     setFinalizando(true)
     try {
-      // Vai para o banco exatamente o mesmo valor por linha que a tela mostra:
-      // Contas a Receber soma itens enquanto a tela Início soma vendas, então
-      // qualquer centavo de diferença faria as duas divergirem.
       const resultado = await vendasApi.criar({
         clientesId: clienteSelecionado.clientesId,
         funcionariosId: Number(funcionarioId),
@@ -266,8 +254,6 @@ export function VenderPage() {
           produtosId: item.produtosId,
           descricaoAvulso: item.produtosId === PRODUTO_AVULSO_ID ? item.descricao : undefined,
           quantidade: item.quantidade,
-          // Preço unitário já líquido de desconto, para o total gravado
-          // (quantidade * precoUnitario) bater com o valor cobrado de fato.
           precoUnitario: linhas[i].liquido / item.quantidade,
         })),
       })
@@ -312,8 +298,13 @@ export function VenderPage() {
             onChange={(e) => setFormaPagamento(e.target.value as FormaPagamento)}
           >
             <FormControlLabel value="dinheiro" control={<Radio />} label="Dinheiro" />
-            <FormControlLabel value="marcar" control={<Radio />} label="Marcar" />
+            <FormControlLabel value="marcar" control={<Radio />} label="Marcar" disabled={ehAvulso} />
           </RadioGroup>
+          {ehAvulso && (
+            <Typography variant="caption" color="text.secondary">
+              Cliente avulso só compra em Dinheiro.
+            </Typography>
+          )}
         </Paper>
 
         <Paper sx={{ p: 2, flex: '1 1 220px' }}>
@@ -343,14 +334,14 @@ export function VenderPage() {
               getOptionLabel={(c) => c.nome ?? ''}
               isOptionEqualToValue={(a, b) => a.clientesId === b.clientesId}
               value={clienteSelecionado}
-              onChange={(_, value) => setClienteSelecionado(value)}
+              onChange={(_, value) => selecionarCliente(value)}
               renderInput={(params) => <TextField {...params} placeholder="Buscar cliente cadastrado..." />}
               sx={{ flexGrow: 1, minWidth: 0 }}
               size="small"
             />
             <Chip
               label="Avulso"
-              onClick={() => setClienteSelecionado(clienteAvulso)}
+              onClick={() => selecionarCliente(clienteAvulso)}
               color={clienteSelecionado?.clientesId === CLIENTE_AVULSO_ID ? 'primary' : 'default'}
               variant={clienteSelecionado?.clientesId === CLIENTE_AVULSO_ID ? 'filled' : 'outlined'}
             />
@@ -534,8 +525,6 @@ export function VenderPage() {
         resultados={buscaResultados}
         loading={buscaLoading}
         onClose={() => {
-          // Fechou sem escolher (Esc): volta para o campo com o termo ainda
-          // digitado, para a pessoa completar o nome e buscar de novo.
           setBuscaAberta(false)
           setTimeout(() => codigoBarrasRef.current?.focus(), 0)
         }}

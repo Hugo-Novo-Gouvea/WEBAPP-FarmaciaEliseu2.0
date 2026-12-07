@@ -1,8 +1,3 @@
-# Backup diario do banco FarmaciaEliseu. Chamado sozinho pela tarefa
-# agendada criada pelo instalar-servidor.ps1 - voce nao precisa rodar isso
-# na mao (mas pode, para testar).
-# Gera um arquivo .backup (formato "custom" do pg_dump, restauravel com
-# pg_restore) e apaga os que tiverem mais de $DiasParaManter dias.
 param(
     [string]$PastaBackups = "C:\FarmaciaEliseu\backups",
     [string]$Banco = "FarmaciaEliseu",
@@ -13,7 +8,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Acha o pg_dump sozinho, qualquer que seja a versao instalada do PostgreSQL.
 if ([string]::IsNullOrWhiteSpace($PgDumpExe)) {
     $candidatos = Get-ChildItem -Path "C:\Program Files\PostgreSQL" -Filter "pg_dump.exe" -Recurse -ErrorAction SilentlyContinue |
                   Sort-Object FullName -Descending

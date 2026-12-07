@@ -22,8 +22,6 @@ import { useMovimentoDetalhe } from '../hooks/useMovimentoDetalhe'
 import { MovimentoDetalheDialog } from '../components/MovimentoDetalheDialog'
 import { getErrorMessage } from '../utils/errors'
 
-// A busca/dias digitados só disparam a chamada à API depois desse intervalo
-// sem alterações, para não fazer uma requisição a cada tecla.
 const DEBOUNCE_MS = 400
 
 export function CobrancaPage() {

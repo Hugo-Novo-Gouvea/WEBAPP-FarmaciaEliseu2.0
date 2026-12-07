@@ -1,11 +1,3 @@
-# =====================================================================
-#  FARMACIA DO ELISEU - DESINSTALAR
-#  Remove os servicos do Windows, a tarefa de backup e a regra de
-#  firewall criados pelo instalador. Rode COMO ADMINISTRADOR.
-#
-#  NAO mexe no banco de dados e NAO apaga a pasta C:\FarmaciaEliseu
-#  (onde ficam os backups). Se quiser apagar tambem, use -ApagarPasta.
-# =====================================================================
 param(
     [string]$Destino = "C:\FarmaciaEliseu",
     [switch]$ApagarPasta

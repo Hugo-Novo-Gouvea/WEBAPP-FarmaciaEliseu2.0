@@ -49,7 +49,39 @@ paginação (o maior devedor do banco real tem ~130 itens).
 
 **Busca de produto por nome**: até 200 resultados, todas as palavras precisam
 aparecer, em qualquer ordem. Antes cortava em 20, e remédios comuns têm de
-50 a 100+ apresentações.
+50 a 100+ apresentações. Ordem (decidida em 07/12/2026): primeiro o que
+começa com o termo inteiro, depois o que começa com qualquer uma das palavras,
+depois o que tem a palavra no meio do nome, e por fim o resto, cada grupo em
+ordem alfabética. Antes era só alfabética: "dipirona sodica" trazia primeiro
+"BUTILB DE ESCOPOLAMINA+DIPIRONA SODICA" (preço 0), e em "sabonete" só 98 dos
+590 produtos que começam com SABONETE entravam nos 200. A mesma ordem vale na
+busca da tela de Produtos. Custo: igual em buscas normais; termos de 1 ou 2
+letras ficam ~0,3 s mais lentos na tela de Produtos.
+
+**Busca de produto ignora acento e apóstrofo** ("dipirona sódica" = "dipirona
+sodica", "johnson's" = "JOHNSONS"). O termo é limpo no C# (`BuscaTexto`) e a
+descrição no PostgreSQL com `translate()`, que é nativo. A extensão `unaccent`
+não foi usada porque instalá-la seria mudar a estrutura do banco. Custo
+medido: a busca do PDV passou de ~30 ms para ~170 ms na máquina de
+desenvolvimento.
+
+**Cliente avulso não compra em "Marcar"** (decidido em 06/12/2026). A tela de
+venda troca para Dinheiro ao escolher o avulso, e o servidor recusa a venda
+fiada. No Contas a Receber, o avulso só pode quitar vendas inteiras: "Resto de
+Conta" (que criaria dívida nova para ele) fica bloqueado. As 64 vendas em
+aberto que já existiam no avulso (R$ 5.801,93) continuam lá.
+
+**Tela de Produtos paginada no servidor** (`GET /api/produtos?page&pageSize&search`),
+25 por página, busca por descrição ou código de barras. Clientes e
+Funcionários continuam carregando tudo (são poucos).
+
+**Baixa de fiado imprime um comprovante único** (decidido em 06/12/2026, depois
+de um erro no cliente). Antes, a baixa de várias vendas imprimia o cupom de
+uma só (a mais recente): o cliente deu baixa numa conta de R$ 490 + um
+remédio, o cupom mostrou só o remédio, foi cobrado só o remédio e as duas
+vendas ficaram como pagas. Agora sai `GET /api/movimentos/comprovante-pagamento`
+com todas as vendas fechadas, total, valor pago e o que fica devendo. Os
+valores são lidos do banco, não da tela.
 
 **Produção**: o backend serve também a tela (um serviço só, porta 5080). O agente
 de impressão roda como serviço em cada PC com impressora (porta 9123). Há
@@ -65,24 +97,25 @@ servidor é fraco e o gzip comprimiu melhor que o brotli nesse nível (medido).
   R$ 218,71 em "recebido de dívidas antigas", e os R$ 40,86 de resto entraram
   também em "vendas no dia" e "ficou pendente". É o mesmo comportamento do
   sistema antigo; dá para descontar os restos do dia, se o cliente quiser.
-- **Fiado para cliente avulso é permitido.** O sistema antigo também
-  permitia: há 64 vendas "Marcar" em aberto no cliente avulso (R$ 5.801,93)
-  que ninguém consegue cobrar. Bloquear é simples, aguardando decisão.
-- **Busca por nome não ignora acento nem apóstrofo**: "dipirona sódica"
-  (como está na caixa) não acha nada; "dipirona sodica" acha 62.
-  "johnson's" também não acha "JOHNSONS", e "loção hidratante" acha 5
-  contra 38 de "locao hidratante".
 - **Nome do produto é cortado em 26 letras na nota** (bobina de 40
   colunas, mesmo layout do sistema antigo). Nomes longos do cadastro saem
   incompletos; daria para quebrar em duas linhas.
 - **Data sentinela `1901-01-01`**: decidir se essas vendas contam como em
   aberto. Hoje não contam.
-- **Tela de Produtos carrega os ~60 mil produtos de uma vez** (~2,7 MB
-  comprimido). Funciona, mas o certo é paginar no servidor.
 - **Bundle do front em um arquivo só** (~670 KB). Dividir por tela melhoraria a
   primeira carga.
 - **`Microsoft.OpenApi` 2.0.0** tem vulnerabilidade conhecida (aviso NU1903 no
   build). Baixo risco aqui (rede interna, sem login), mas vale atualizar.
+- **Campos de valor dependem do idioma do navegador.** Em Chrome/Edge em
+  português, "12,50" vira 12,50. Num navegador em inglês, o campo numérico
+  ignora a vírgula e "12,50" vira **1.250,00** sem aviso (medido em 06/12).
+  Vale para valor do item avulso, preço na edição do item, "quanto foi
+  pago" no Resto de Conta e preços no cadastro de Produtos. Em qualquer
+  idioma, digitar com ponto de milhar ("1.250,00") vira **1,25** (medido em
+  07/12). Conferir o idioma do Chrome em cada PC ou trocar esses campos por
+  texto que aceite vírgula.
+- **5.721 produtos têm preço de venda 0** no cadastro. Lidos no PDV, entram
+  na venda por R$ 0,00 sem aviso.
 - **Vendas feitas por este sistema antes de 20/10/2026 têm DOC = 0.**
 - **O git tem um zip de ~96 MB no histórico** (`PARA-O-PENDRIVE.zip`, commit
   `065a025`). Hoje está no `.gitignore`, mas continua ocupando espaço no

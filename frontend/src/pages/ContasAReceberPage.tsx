@@ -28,12 +28,15 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
 import { itensReceberApi } from '../api/itensReceber'
 import { clientesApi } from '../api/clientes'
 import { funcionariosApi } from '../api/funcionarios'
+import { movimentosApi } from '../api/movimentos'
 import type { ItemPendente } from '../types/ItemReceber'
 import type { Cliente } from '../types/Cliente'
 import type { Funcionario } from '../types/Funcionario'
 import { emCentavos, formatDateTime, formatMoney } from '../utils/format'
 import { getErrorMessage } from '../utils/errors'
 import { perguntarEImprimir } from '../printing/perguntarEImprimir'
+
+const CLIENTE_AVULSO_ID = 1
 
 export function ContasAReceberPage() {
   const [clientes, setClientes] = useState<Cliente[]>([])
@@ -65,9 +68,6 @@ export function ContasAReceberPage() {
       return
     }
     setLoading(true)
-    // Traz TODOS os itens em aberto do cliente de uma vez (o maior devedor do
-    // banco tem 133 itens, a média é 8). Sem paginação a conta do que vai virar
-    // resto de conta fica exata, em vez de depender do que está na página.
     itensReceberApi
       .getAll({ page: 1, pageSize: 200, clientesId: cliente.clientesId })
       .then((result) => {
@@ -91,8 +91,6 @@ export function ContasAReceberPage() {
   const totalSelecionado = emCentavos(itensSelecionados.reduce((soma, item) => soma + (item.precoTotalDiaVenda ?? 0), 0))
   const totalDaPagina = emCentavos(items.reduce((soma, item) => soma + (item.precoTotalDiaVenda ?? 0), 0))
 
-  // A baixa acontece no nível da VENDA: escolher um item envolve a venda
-  // inteira dele, e o que não foi pago vira "Resto de Conta".
   const vendasEnvolvidas = new Set(itensSelecionados.map((item) => item.movimentosId))
   const totalDasVendas = emCentavos(
     items
@@ -100,6 +98,8 @@ export function ContasAReceberPage() {
       .reduce((soma, item) => soma + (item.precoTotalDiaVenda ?? 0), 0),
   )
   const viraRestoDeConta = emCentavos(Math.max(totalDasVendas - totalSelecionado, 0))
+  const ehAvulso = cliente?.clientesId === CLIENTE_AVULSO_ID
+  const avulsoFicariaDevendo = ehAvulso && viraRestoDeConta > 0
 
   const alternarSelecao = (item: ItemPendente) => {
     setSelecionados((prev) => {
@@ -119,19 +119,17 @@ export function ContasAReceberPage() {
     )
   }
 
-  // Depois da baixa, oferece o comprovante. Quando sobrou saldo, o documento
-  // que interessa ao cliente é o "Resto de Conta" (o que ele ainda deve);
-  // quando quitou tudo, é a própria venda que foi fechada.
   const imprimirComprovante = async (novoMovimentoId: number | null, vendasFechadas: number[]) => {
-    const alvo = novoMovimentoId ?? vendasFechadas[0]
-    if (alvo) await perguntarEImprimir(alvo)
+    if (vendasFechadas.length === 0) return
+    await perguntarEImprimir(() => movimentosApi.getComprovantePagamento(vendasFechadas, novoMovimentoId))
   }
 
   const abaterSelecionados = async () => {
     if (selecionados.size === 0) return
-    // Marcar só alguns itens é um jeito válido de fazer pagamento parcial: o
-    // valor selecionado é o que o cliente paga e o resto vira "Resto de Conta".
-    // Só o funcionário é obrigatório nesse caso, porque nasce uma venda nova.
+    if (avulsoFicariaDevendo) {
+      setError('Cliente avulso não pode ficar devendo: marque todos os itens das vendas envolvidas.')
+      return
+    }
     if (viraRestoDeConta > 0 && !funcionarioId) {
       setError('Selecione o funcionário responsável (acima) — vai ser criada uma venda de "Resto de Conta".')
       return
@@ -172,8 +170,6 @@ export function ContasAReceberPage() {
 
   const abrirRestoDeConta = () => {
     if (selecionados.size === 0) return
-    // Já vem com o valor dos itens marcados: normalmente é só ajustar para
-    // quanto o cliente entregou, em vez de digitar tudo do zero.
     setValorPagoInput(totalSelecionado.toFixed(2))
     setRestoAberto(true)
   }
@@ -241,11 +237,6 @@ export function ContasAReceberPage() {
           size="small"
         />
         </Box>
-
-        {/* Fica aqui na tela (e não escondido num diálogo) porque toda baixa
-            que deixa saldo cria uma venda nova, e venda precisa de responsável.
-            Com ele preenchido, marcar alguns itens e clicar em Dar Baixa
-            resolve tudo de uma vez. */}
         <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>
             Funcionário
@@ -314,8 +305,6 @@ export function ContasAReceberPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {/* Enquanto carrega, não mostra as linhas antigas: elas podem ser
-                    de outro cliente e seriam selecionáveis por engano. */}
                 {!loading &&
                   items.map((item) => (
                     <TableRow
@@ -369,10 +358,16 @@ export function ContasAReceberPage() {
                 {vendasEnvolvidas.size > 0 &&
                   ` · ${vendasEnvolvidas.size} venda(s) envolvida(s), total ${formatMoney(totalDasVendas)}`}
               </Typography>
-              {viraRestoDeConta > 0 && (
+              {avulsoFicariaDevendo ? (
                 <Typography variant="body2" color="warning.main">
-                  {formatMoney(viraRestoDeConta)} vira uma venda nova de "Resto de Conta"
+                  Cliente avulso não pode ficar devendo: marque todos os itens das vendas envolvidas.
                 </Typography>
+              ) : (
+                viraRestoDeConta > 0 && (
+                  <Typography variant="body2" color="warning.main">
+                    {formatMoney(viraRestoDeConta)} vira uma venda nova de "Resto de Conta"
+                  </Typography>
+                )
               )}
             </Box>
             <Typography variant="h6">Valor: {formatMoney(totalSelecionado)}</Typography>
@@ -380,7 +375,7 @@ export function ContasAReceberPage() {
               variant="outlined"
               startIcon={<ReceiptLongIcon />}
               onClick={abrirRestoDeConta}
-              disabled={selecionados.size === 0 || processando}
+              disabled={selecionados.size === 0 || processando || ehAvulso}
             >
               Resto de Conta
             </Button>
@@ -388,7 +383,7 @@ export function ContasAReceberPage() {
               variant="contained"
               startIcon={<CheckCircleIcon />}
               onClick={abaterSelecionados}
-              disabled={selecionados.size === 0 || processando}
+              disabled={selecionados.size === 0 || processando || avulsoFicariaDevendo}
             >
               Dar Baixa
             </Button>
@@ -399,8 +394,6 @@ export function ContasAReceberPage() {
       <Dialog open={restoAberto} onClose={() => setRestoAberto(false)} fullWidth maxWidth="xs">
         <DialogTitle>Resto de Conta</DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-          {/* O que será liquidado é o total das VENDAS envolvidas, não só dos
-              itens marcados — é sobre ele que o resto é calculado. */}
           <Typography variant="body2" color="text.secondary">
             {vendasEnvolvidas.size} venda(s) envolvida(s), somando{' '}
             <strong>{formatMoney(totalDasVendas)}</strong>

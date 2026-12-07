@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -25,6 +25,9 @@ import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
 import CloseIcon from '@mui/icons-material/Close'
 import { getErrorMessage } from '../utils/errors'
+import type { PagedResult } from '../types/PagedResult'
+
+const SEARCH_DEBOUNCE_MS = 400
 
 type FieldType = 'text' | 'number' | 'date'
 
@@ -33,7 +36,6 @@ export interface FieldConfig<TInput> {
   label: string
   type: FieldType
   required?: boolean
-  /** Só afeta a exibição na tela de detalhes, não o formulário de edição. */
   format?: (value: TInput[keyof TInput]) => string
 }
 
@@ -44,7 +46,8 @@ export interface ColumnConfig<T> {
 }
 
 export interface CrudApi<T, TInput> {
-  getAll: () => Promise<T[]>
+  getAll?: () => Promise<T[]>
+  getPage?: (params: { page: number; pageSize: number; search?: string }) => Promise<PagedResult<T>>
   create: (data: TInput) => Promise<T>
   update: (id: number, data: TInput) => Promise<T>
   remove: (id: number) => Promise<unknown>
@@ -59,6 +62,7 @@ interface CrudPageProps<T, TInput> {
   emptyInput: TInput
   toInput: (item: T) => TInput
   searchKeys?: (keyof T)[]
+  searchPlaceholder?: string
 }
 
 export function CrudPage<T extends object, TInput extends object>({
@@ -70,8 +74,13 @@ export function CrudPage<T extends object, TInput extends object>({
   emptyInput,
   toInput,
   searchKeys,
+  searchPlaceholder = 'Buscar...',
 }: CrudPageProps<T, TInput>) {
+  const paginadoNoServidor = api.getPage !== undefined
   const [items, setItems] = useState<T[]>([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [buscaAplicada, setBuscaAplicada] = useState('')
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -87,8 +96,21 @@ export function CrudPage<T extends object, TInput extends object>({
   const load = async () => {
     setLoading(true)
     try {
-      const data = await api.getAll()
-      setItems(data)
+      if (api.getPage) {
+        const resultado = await api.getPage({
+          page: page + 1,
+          pageSize: rowsPerPage,
+          search: buscaAplicada || undefined,
+        })
+        if (resultado.items.length === 0 && page > 0) {
+          setPage((atual) => Math.max(atual - 1, 0))
+          return
+        }
+        setItems(resultado.items)
+        setTotalCount(resultado.totalCount)
+      } else if (api.getAll) {
+        setItems(await api.getAll())
+      }
       setError(null)
     } catch (err) {
       setError(getErrorMessage(err, 'Não foi possível carregar os dados.'))
@@ -97,10 +119,25 @@ export function CrudPage<T extends object, TInput extends object>({
     }
   }
 
+  const chaveCarga = paginadoNoServidor ? `${page}|${rowsPerPage}|${buscaAplicada}` : ''
+
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [chaveCarga])
+
+  const alterarBusca = (valor: string) => {
+    setSearch(valor)
+    if (!paginadoNoServidor) {
+      setPage(0)
+      return
+    }
+    clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      setBuscaAplicada(valor.trim())
+      setPage(0)
+    }, SEARCH_DEBOUNCE_MS)
+  }
 
   const openCreate = () => {
     setEditingId(null)
@@ -166,8 +203,6 @@ export function CrudPage<T extends object, TInput extends object>({
     }
   }
 
-  // Na tela de detalhes, reaproveita o format já declarado na coluna
-  // equivalente (ex.: dinheiro) quando o próprio campo não declara um.
   const formatDaColuna = new Map(
     columns.filter((col) => col.format).map((col) => [String(col.key), col.format!]),
   )
@@ -179,9 +214,9 @@ export function CrudPage<T extends object, TInput extends object>({
     return formatColuna ? formatColuna(valor as unknown as T[keyof T]) : String(valor)
   }
 
-  // Busca em vários campos: em Produtos, por exemplo, acha tanto pela
-  // descrição quanto pelo código de barras.
-  const filteredItems = searchKeys && searchKeys.length > 0
+  const mostrarBusca = paginadoNoServidor || (searchKeys !== undefined && searchKeys.length > 0)
+
+  const filteredItems = !paginadoNoServidor && searchKeys && searchKeys.length > 0
     ? items.filter((item) =>
         searchKeys.some((chave) =>
           String(item[chave] ?? '')
@@ -191,22 +226,22 @@ export function CrudPage<T extends object, TInput extends object>({
       )
     : items
 
-  const pagedItems = filteredItems.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+  const pagedItems = paginadoNoServidor
+    ? items
+    : filteredItems.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+  const totalRegistros = paginadoNoServidor ? totalCount : filteredItems.length
 
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 2, flexWrap: 'wrap' }}>
         <Typography variant="h5">{title}</Typography>
-        {searchKeys && searchKeys.length > 0 && (
+        {mostrarBusca && (
           <TextField
             size="small"
-            placeholder="Buscar..."
+            placeholder={searchPlaceholder}
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(0)
-            }}
-            sx={{ flexGrow: 1, minWidth: 160, maxWidth: 320 }}
+            onChange={(e) => alterarBusca(e.target.value)}
+            sx={{ flexGrow: 1, minWidth: 160, maxWidth: 360 }}
           />
         )}
         <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
@@ -267,7 +302,7 @@ export function CrudPage<T extends object, TInput extends object>({
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && filteredItems.length === 0 && (
+            {!loading && pagedItems.length === 0 && (
               <TableRow>
                 <TableCell colSpan={columns.length + 1} align="center">
                   Nenhum registro encontrado.
@@ -278,7 +313,7 @@ export function CrudPage<T extends object, TInput extends object>({
         </Table>
         <TablePagination
           component="div"
-          count={filteredItems.length}
+          count={totalRegistros}
           page={page}
           onPageChange={(_, newPage) => setPage(newPage)}
           rowsPerPage={rowsPerPage}

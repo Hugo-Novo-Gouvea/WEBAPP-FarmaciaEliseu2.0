@@ -1,14 +1,7 @@
 using FarmaciaEliseu.PrintAgent;
 
-// Agente local de impressão: roda em cada computador (Windows), escuta em
-// localhost e recebe do navegador os bytes ESC/POS (Base64) para mandar
-// direto para a impressora térmica instalada naquele PC. Sem isso, o
-// navegador nao tem como enviar bytes crus para uma impressora.
 var builder = WebApplication.CreateBuilder(args);
 
-// Permite rodar como Serviço do Windows (sc.exe create ...) — assim o
-// agente inicia sozinho com o computador e reinicia se travar, sem
-// precisar de ninguém logado. Sem efeito quando rodado via "dotnet run".
 builder.Host.UseWindowsService();
 
 builder.Services.AddCors(options =>

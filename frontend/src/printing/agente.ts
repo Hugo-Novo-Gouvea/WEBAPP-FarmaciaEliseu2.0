@@ -1,7 +1,3 @@
-// Agente local de impressão: um programinha (print-agent/) que roda em cada
-// computador, escuta em localhost e manda os bytes ESC/POS para a impressora
-// térmica instalada naquele PC. O navegador não tem como enviar bytes crus
-// para uma impressora sozinho, por isso esse intermediário é necessário.
 const AGENTE_URL = 'http://localhost:9123'
 
 export async function imprimirViaAgente(base64: string): Promise<void> {

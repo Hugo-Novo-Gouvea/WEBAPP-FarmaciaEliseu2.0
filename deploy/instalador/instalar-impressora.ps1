@@ -1,11 +1,3 @@
-# =====================================================================
-#  FARMACIA DO ELISEU - AGENTE DE IMPRESSAO
-#  Rode este arquivo COMO ADMINISTRADOR em CADA computador que tem uma
-#  impressora termica ligada nele (inclusive no proprio servidor, se ele
-#  tambem vender).
-#  ANTES DE RODAR: deixe a impressora termica como impressora PADRAO do
-#  Windows nesta maquina.
-# =====================================================================
 param(
     [string]$Destino = "C:\FarmaciaEliseu"
 )
@@ -33,7 +25,6 @@ if (-not $souAdmin) {
     exit 1
 }
 
-# --- Impressora padrao ---------------------------------------------------
 Titulo "1/3  Conferindo a impressora padrao"
 $padrao = Get-CimInstance -ClassName Win32_Printer -ErrorAction SilentlyContinue |
           Where-Object { $_.Default -eq $true } | Select-Object -First 1
@@ -48,7 +39,6 @@ if ($padrao) {
     if ($continuar -ne "S" -and $continuar -ne "s") { exit 1 }
 }
 
-# --- Copia -----------------------------------------------------------------
 Titulo "2/3  Copiando o agente para $Destino"
 $origemAgente = Join-Path $origem "print-agent"
 if (-not (Test-Path (Join-Path $origemAgente "FarmaciaEliseu.PrintAgent.exe"))) {
@@ -71,7 +61,6 @@ New-Item -ItemType Directory -Path $Destino -Force | Out-Null
 Copy-Item $origemAgente -Destination $Destino -Recurse -Force
 Bom "Agente copiado."
 
-# --- Servico ---------------------------------------------------------------
 Titulo "3/3  Criando o servico do Windows"
 $nome = "FarmaciaEliseuPrintAgent"
 $exe = Join-Path $Destino "print-agent\FarmaciaEliseu.PrintAgent.exe"
@@ -89,7 +78,6 @@ sc.exe failure $nome reset= 86400 actions= restart/5000/restart/5000/restart/500
 Start-Service -Name $nome
 Bom "Servico criado e iniciado."
 
-# --- Teste -----------------------------------------------------------------
 Titulo "CONFERINDO SE FUNCIONOU"
 $funcionou = $false
 $resposta = ""

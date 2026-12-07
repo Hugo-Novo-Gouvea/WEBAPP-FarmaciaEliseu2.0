@@ -7,7 +7,6 @@ export interface ItemCarrinho {
   codigoProduto: string | null
   quantidade: number
   precoUnitario: number
-  // A farmácia só trabalha com desconto em porcentagem (0 = sem desconto).
   descontoPercentual: number
 }
 
