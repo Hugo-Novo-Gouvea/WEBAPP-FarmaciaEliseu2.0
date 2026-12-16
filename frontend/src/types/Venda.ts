@@ -15,6 +15,7 @@ export interface VendaItemInput {
   descricaoAvulso?: string | null
   quantidade: number
   precoUnitario: number
+  precoUnitarioSemDesconto?: number
 }
 
 export interface VendaInput {
@@ -23,4 +24,5 @@ export interface VendaInput {
   formaPagamento: FormaPagamento
   itens: VendaItemInput[]
   descontoTotal?: number
+  clientesNome?: string
 }

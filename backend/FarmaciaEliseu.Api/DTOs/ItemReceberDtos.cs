@@ -16,7 +16,8 @@ public record ItemPendenteDto(
 public record QuitarItensInputDto(
     List<int> IpmIds,
     decimal ValorPago,
-    int? FuncionariosId
+    int? FuncionariosId,
+    bool ManterItensEmAberto = false
 );
 
 public record QuitarItensResultDto(
@@ -24,5 +25,7 @@ public record QuitarItensResultDto(
     decimal ValorTotalDasVendas,
     decimal ValorPago,
     decimal ValorRestante,
-    int? NovoMovimentoId
+    int? NovoMovimentoId,
+    List<int> MovimentosPagos,
+    List<int> MovimentosEmAberto
 );

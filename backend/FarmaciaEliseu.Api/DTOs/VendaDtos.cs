@@ -4,7 +4,8 @@ public record VendaItemInputDto(
     int ProdutosId,
     string? DescricaoAvulso,
     int Quantidade,
-    decimal PrecoUnitario
+    decimal PrecoUnitario,
+    decimal? PrecoUnitarioSemDesconto = null
 );
 
 public record VendaInputDto(
@@ -12,5 +13,6 @@ public record VendaInputDto(
     int FuncionariosId,
     string FormaPagamento,
     List<VendaItemInputDto> Itens,
-    decimal DescontoTotal = 0
+    decimal DescontoTotal = 0,
+    string? ClientesNome = null
 );

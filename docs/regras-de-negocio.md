@@ -14,9 +14,10 @@ servidor). Qualquer outro dado preenchido é guardado.
 
 **Cliente avulso**: quem só quer comprar, sem cadastro, é lançado no cliente de
 `id = 1` ("CLIENTE NAO INFORMADO"). Na tela de venda é o botão "Avulso".
-Como ninguém consegue cobrar uma dívida sem nome, o avulso **só compra em
-Dinheiro**: nunca fica devendo (nem por venda "Marcar", nem por "Resto de
-Conta"). Também dá para cadastrar um cliente novo direto da venda (botão ao lado da
+Ao escolher o avulso aparece o campo **Nome do cliente**: o nome digitado sai
+na notinha e fica gravado na venda (o cadastro continua sendo o avulso). O
+avulso **só compra em Dinheiro** e a tela já marca "Informar valor = Sim":
+nunca fica devendo (nem por venda "Marcar", nem por "Resto de Conta"). Também dá para cadastrar um cliente novo direto da venda (botão ao lado da
 busca).
 
 ### Funcionários
@@ -44,8 +45,8 @@ Antes dos itens, a pessoa escolhe:
 - **Funcionário** que está vendendo;
 - **Forma de pagamento**: "Dinheiro" ou "Marcar" (fiado). Abre em "Marcar",
   que é o caso mais comum. Escolher o **Avulso** troca para "Dinheiro" e
-  desabilita o "Marcar" (trocar depois para um cliente cadastrado reabilita,
-  mas não volta sozinho para "Marcar");
+  "Informar valor = Sim", e desabilita o "Marcar" (trocar depois para um
+  cliente cadastrado reabilita, mas não volta sozinho para "Marcar");
 - **Informar valor**: se o cupom sai com os valores ou só com quantidade e
   descrição. Abre em "Não".
 
@@ -92,8 +93,13 @@ não — assim ela tira quantas vias quiser.
 
 O cupom é ESC/POS de 40 colunas, gerado no backend e enviado ao agente de
 impressão do próprio PC (`print-agent`, em `localhost:9123`), que manda para a
-impressora padrão do Windows. Mostra quantidade e descrição de cada item, e,
-quando "Informar valor" está em Sim, os valores, subtotal, desconto e total.
+impressora padrão do Windows. Mostra quantidade e descrição de cada item, e:
+- com "Informar valor" = **Sim**: o valor de cada item; item com desconto
+  ganha uma linha embaixo ("DESC 10% -2,00 = 17,98"); no fim, subtotal,
+  desconto total e total;
+- com "Informar valor" = **Não** em venda **Marcar**: "A PRAZO" na frente de
+  cada item, sem valores (em venda Dinheiro com "Não", só sem valores).
+
 Rodapé com assinatura e DOC.
 
 ## Movimentação
@@ -112,24 +118,27 @@ Quando o cliente volta para pagar o que comprou em "Marcar":
 2. Marca os itens que estão sendo pagos (vários de uma vez, ou "selecionar
    todos").
 3. Escolhe o funcionário e:
-   - **Dar Baixa**: paga exatamente o que foi marcado;
+   - **Dar Baixa**: paga exatamente os itens marcados. Os outros itens das
+     mesmas vendas **continuam em aberto do jeito que estão** (mesmo DOC,
+     mesma data). Não precisa escolher funcionário;
    - **Resto de Conta**: o cliente entrega um valor qualquer (ex.: deve 1.000
-     e paga 500). Informa quanto foi pago.
-   - Para o **cliente avulso** só existe Dar Baixa em vendas inteiras: "Resto
-     de Conta" fica desabilitado, e marcar só parte dos itens de uma venda
-     trava o Dar Baixa (sobraria dívida no avulso).
+     e paga 500). Informa quanto foi pago e o funcionário. As vendas são
+     fechadas e a diferença vira uma **venda nova em aberto com um item
+     "RESTO DE CONTA"**, como o sistema antigo fazia.
+   - Para o **cliente avulso** "Resto de Conta" fica desabilitado (criaria
+     dívida nova no avulso). A tela mostra o nome digitado de cada venda.
 
-Como o banco não guarda pagamento por item, a baixa age na **venda**: as vendas
-dos itens marcados são fechadas, e a diferença entre o total delas e o que foi
-pago vira uma **venda nova em aberto com um item "RESTO DE CONTA"**. É
-exatamente como o sistema antigo fazia. A tela mostra antes de confirmar
-quantas vendas serão fechadas e quanto vira resto de conta.
+Como o banco não guarda pagamento por item, o Dar Baixa parcial **separa** a
+venda: os itens pagos vão para uma venda nova já paga (mesmo DOC e data) e a
+original fica só com o que falta. A tela mostra antes de confirmar quanto
+continua em aberto.
 
 Depois da baixa, oferece um **comprovante de pagamento** único com **todas**
-as vendas fechadas naquela baixa (DOC, data, itens e valor de cada uma), o
-total das vendas, o **valor pago** e, se sobrou, quanto **fica devendo** e o
-DOC do resto de conta. (Antes saía só o cupom de uma das vendas, e o
-funcionário cobrou só o valor dela — ver `docs/decisoes.md`.)
+as vendas pagas naquela baixa (DOC, data, itens e valor de cada uma), o
+total, o **valor pago**, os itens que continuam em aberto e, se sobrou,
+quanto **fica devendo** (em letra grande) e o DOC do resto de conta. (Antes
+saía só o cupom de uma das vendas, e o funcionário cobrou só o valor dela —
+ver `docs/decisoes.md`.)
 
 ## Outras telas
 

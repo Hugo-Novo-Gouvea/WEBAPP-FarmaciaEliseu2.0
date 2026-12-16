@@ -15,6 +15,7 @@ export interface QuitarItensInput {
   ipmIds: number[]
   valorPago: number
   funcionariosId?: number | null
+  manterItensEmAberto?: boolean
 }
 
 export interface QuitarItensResult {
@@ -23,4 +24,6 @@ export interface QuitarItensResult {
   valorPago: number
   valorRestante: number
   novoMovimentoId: number | null
+  movimentosPagos: number[]
+  movimentosEmAberto: number[]
 }
