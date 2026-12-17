@@ -100,7 +100,12 @@ impressora padrão do Windows. Mostra quantidade e descrição de cada item, e:
 - com "Informar valor" = **Não** em venda **Marcar**: "A PRAZO" na frente de
   cada item, sem valores (em venda Dinheiro com "Não", só sem valores).
 
-Rodapé com assinatura e DOC.
+Rodapé com assinatura e **DOC logo acima de "OBRIGADO PELA PREFERENCIA"**,
+em todos os modelos: na notinha de venda e na reimpressão, o DOC da venda;
+no comprovante de Dar Baixa (inteira ou parcial), os DOCs das vendas pagas
+(se forem muitos, quebra em mais de uma linha); no comprovante de Resto de
+Conta, o DOC da venda nova de resto. Vendas feitas por este sistema antes de
+20/10/2026 têm DOC 0 e saem sem essa linha.
 
 ## Movimentação
 
@@ -136,7 +141,7 @@ continua em aberto.
 Depois da baixa, oferece um **comprovante de pagamento** único com **todas**
 as vendas pagas naquela baixa (DOC, data, itens e valor de cada uma), o
 total, o **valor pago**, os itens que continuam em aberto e, se sobrou,
-quanto **fica devendo** (em letra grande) e o DOC do resto de conta. (Antes
+quanto **fica devendo** (em letra grande). (Antes
 saía só o cupom de uma das vendas, e o funcionário cobrou só o valor dela —
 ver `docs/decisoes.md`.)
 

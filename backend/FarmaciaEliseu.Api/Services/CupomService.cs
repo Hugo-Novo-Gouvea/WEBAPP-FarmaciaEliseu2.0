@@ -118,7 +118,7 @@ public class CupomService
             parts.Add(Texto(Line(RightLine("VALOR PAGO: " + Money(venda.ValorPago!.Value)))));
         }
 
-        AdicionarRodape(parts, venda.CodigoMovimento);
+        AdicionarRodape(parts, [venda.CodigoMovimento]);
 
         return Juntar(parts);
     }
@@ -180,21 +180,15 @@ public class CupomService
             parts.Add(Texto(Line(CenterEm("FICA DEVENDO:", ColsLetraGrande))));
             parts.Add(Texto(Line(CenterEm("R$ " + Money(c.ValorRestante), ColsLetraGrande))));
             parts.Add(LetraGrandeOff);
-
-            if (c.CodigoRestoDeConta is > 0)
-            {
-                parts.Add(Texto(Line(RightLine($"LANCADO COMO RESTO DE CONTA (DOC {c.CodigoRestoDeConta})"))));
-            }
-            else if (c.CodigoRestoDeConta is not null)
-            {
-                parts.Add(Texto(Line(RightLine("LANCADO COMO RESTO DE CONTA"))));
-            }
             parts.Add(Texto(Line(new string('-', Cols))));
         }
 
         parts.Add(Texto(Line("PAGAMENTO: DINHEIRO / PAGO")));
 
-        AdicionarRodape(parts, null);
+        var docsDoRodape = c.CodigoRestoDeConta is > 0
+            ? [c.CodigoRestoDeConta]
+            : c.Vendas.Select(v => v.CodigoMovimento).ToList();
+        AdicionarRodape(parts, docsDoRodape);
 
         return Juntar(parts);
     }
@@ -221,7 +215,7 @@ public class CupomService
         parts.Add(BoldOff);
     }
 
-    private static void AdicionarRodape(List<byte[]> parts, int? codigoMovimento)
+    private static void AdicionarRodape(List<byte[]> parts, IReadOnlyList<int?> codigosMovimento)
     {
         parts.Add(Texto(Line("")));
         parts.Add(Texto(Line("")));
@@ -229,13 +223,34 @@ public class CupomService
         parts.Add(Texto(Line(Center("ASSINATURA CLIENTE"))));
         parts.Add(Texto(Line("")));
 
-        if (codigoMovimento is > 0)
-            parts.Add(Texto(Line(Center($"DOC: {codigoMovimento}"))));
+        foreach (var linha in LinhasDeDoc(codigosMovimento))
+            parts.Add(Texto(Line(Center(linha))));
 
         parts.Add(Texto(Line(Center("OBRIGADO PELA PREFERENCIA!"))));
 
         parts.Add(Texto("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n"));
         parts.Add(CutPaper);
+    }
+
+    private static IEnumerable<string> LinhasDeDoc(IReadOnlyList<int?> codigos)
+    {
+        var docs = codigos.Where(c => c is > 0).Select(c => c!.Value.ToString()).Distinct().ToList();
+        if (docs.Count == 0) yield break;
+
+        var linha = "DOC: " + docs[0];
+        foreach (var doc in docs.Skip(1))
+        {
+            if (linha.Length + 3 + doc.Length > Cols)
+            {
+                yield return linha;
+                linha = "     " + doc;
+            }
+            else
+            {
+                linha += " / " + doc;
+            }
+        }
+        yield return linha;
     }
 
     private static string LinhaItem(ItemMovimentoDto item, bool informarValor)
