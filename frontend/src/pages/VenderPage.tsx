@@ -59,6 +59,7 @@ export function VenderPage() {
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('marcar')
   const [informarValor, setInformarValor] = useState<'sim' | 'nao'>('nao')
   const [clienteSelecionado, setClienteSelecionado] = useState<Cliente | null>(null)
+  const [nomeAvulso, setNomeAvulso] = useState('')
   const [funcionarioId, setFuncionarioId] = useState<number | ''>('')
 
   const [codigoBarras, setCodigoBarras] = useState('')
@@ -94,7 +95,12 @@ export function VenderPage() {
 
   const selecionarCliente = (cliente: Cliente | null) => {
     setClienteSelecionado(cliente)
-    if (cliente?.clientesId === CLIENTE_AVULSO_ID) setFormaPagamento('dinheiro')
+    if (cliente?.clientesId === CLIENTE_AVULSO_ID) {
+      setFormaPagamento('dinheiro')
+      setInformarValor('sim')
+    } else {
+      setNomeAvulso('')
+    }
   }
 
   const adicionarAoCarrinho = (produto: Produto, qtd: number, descontoPercentual: number) => {
@@ -250,17 +256,20 @@ export function VenderPage() {
         funcionariosId: Number(funcionarioId),
         formaPagamento,
         descontoTotal: descontoTotalGeral,
+        clientesNome: ehAvulso && nomeAvulso.trim() ? nomeAvulso.trim() : undefined,
         itens: carrinho.map((item, i) => ({
           produtosId: item.produtosId,
           descricaoAvulso: item.produtosId === PRODUTO_AVULSO_ID ? item.descricao : undefined,
           quantidade: item.quantidade,
           precoUnitario: linhas[i].liquido / item.quantidade,
+          precoUnitarioSemDesconto: item.precoUnitario,
         })),
       })
 
       setSucesso(`Venda registrada (movimento #${resultado.movimentosId}) — total ${formatMoney(resultado.valorTotal)}.`)
       setCarrinho([])
       setClienteSelecionado(null)
+      setNomeAvulso('')
       setFuncionarioId('')
       setFormaPagamento('marcar')
       setDescontoInput('')
@@ -354,6 +363,17 @@ export function VenderPage() {
               <PersonAddIcon fontSize="small" />
             </IconButton>
           </Box>
+          {ehAvulso && (
+            <TextField
+              label="Nome do cliente (sai na notinha)"
+              value={nomeAvulso}
+              onChange={(e) => setNomeAvulso(e.target.value)}
+              size="small"
+              fullWidth
+              sx={{ mt: 1.5 }}
+              slotProps={{ htmlInput: { maxLength: 200 } }}
+            />
+          )}
         </Paper>
 
         <Paper sx={{ p: 2, flex: '1 1 220px' }}>

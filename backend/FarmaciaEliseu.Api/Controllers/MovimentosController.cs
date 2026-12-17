@@ -12,6 +12,8 @@ namespace FarmaciaEliseu.Api.Controllers;
 [Route("api/[controller]")]
 public class MovimentosController : ControllerBase
 {
+    private const int ClienteAvulsoId = 1;
+
     private readonly FarmaciaContext _context;
     private readonly CupomService _cupomService;
 
@@ -129,7 +131,7 @@ public class MovimentosController : ControllerBase
 
     [HttpGet("comprovante-pagamento")]
     public async Task<ActionResult<CupomDto>> GetComprovantePagamento(
-        [FromQuery] List<int> ids, [FromQuery] int? restoId = null)
+        [FromQuery] List<int> ids, [FromQuery] int? restoId = null, [FromQuery] List<int>? abertos = null)
     {
         var idsUnicos = ids.Distinct().ToList();
         if (idsUnicos.Count == 0) return BadRequest("Informe as vendas que foram pagas.");
@@ -155,9 +157,21 @@ public class MovimentosController : ControllerBase
                 return BadRequest("O resto de conta pertence a outro cliente.");
         }
 
+        var idsAbertos = (abertos ?? []).Distinct().ToList();
+        var vendasEmAberto = await _context.Movimentos
+            .AsNoTracking()
+            .Where(m => idsAbertos.Contains(m.MovimentosId))
+            .ToListAsync();
+        if (vendasEmAberto.Count != idsAbertos.Count) return NotFound("Alguma venda em aberto não foi encontrada.");
+        if (vendasEmAberto.Any(m => m.DataPagamento != null))
+            return BadRequest("Alguma das vendas que continuariam em aberto já foi paga.");
+        if (vendasEmAberto.Any(m => m.ClientesId != clientesIds[0]))
+            return BadRequest("Alguma venda em aberto pertence a outro cliente.");
+
+        var todosOsIds = idsUnicos.Concat(idsAbertos).ToList();
         var itens = await _context.ItensPorMovimento
             .AsNoTracking()
-            .Where(i => idsUnicos.Contains(i.MovimentosId!.Value))
+            .Where(i => todosOsIds.Contains(i.MovimentosId!.Value))
             .OrderBy(i => i.ProdutosDescricao)
             .ToListAsync();
 
@@ -173,8 +187,19 @@ public class MovimentosController : ControllerBase
             })
             .ToList();
 
-        var totalDasVendas = vendas.Sum(v => v.Valor);
-        var valorRestante = Math.Round(resto?.ValorTotal ?? 0, 2, MidpointRounding.AwayFromZero);
+        var itensEmAberto = vendasEmAberto
+            .OrderBy(m => m.DataVenda)
+            .ThenBy(m => m.MovimentosId)
+            .SelectMany(m => itens.Where(i => i.MovimentosId == m.MovimentosId))
+            .Select(MovimentoMapper.ToItemDto)
+            .ToList();
+        var valorEmAberto = Math.Round(
+            vendasEmAberto.Sum(m => m.ValorTotal ?? 0), 2, MidpointRounding.AwayFromZero);
+
+        var totalPagoNasVendas = vendas.Sum(v => v.Valor);
+        var valorDoResto = Math.Round(resto?.ValorTotal ?? 0, 2, MidpointRounding.AwayFromZero);
+        var valorRestante = valorDoResto + valorEmAberto;
+        var totalDasVendas = totalPagoNasVendas + valorEmAberto;
 
         int? codigoFichario = null;
         string? nomeCliente = movimentos[0].ClientesNome;
@@ -190,6 +215,12 @@ public class MovimentosController : ControllerBase
                 codigoFichario = cliente.CodigoFichario;
                 nomeCliente = cliente.Nome ?? nomeCliente;
             }
+
+            if (clientesIds[0] == ClienteAvulsoId)
+            {
+                var nomesDigitados = movimentos.Select(m => m.ClientesNome).Distinct().ToList();
+                nomeCliente = nomesDigitados.Count == 1 ? nomesDigitados[0] : nomeCliente;
+            }
         }
 
         var comprovante = new ComprovantePagamento(
@@ -198,9 +229,10 @@ public class MovimentosController : ControllerBase
             movimentos.Max(m => m.DataPagamento),
             vendas,
             totalDasVendas,
-            totalDasVendas - valorRestante,
+            totalPagoNasVendas - valorDoResto,
             valorRestante,
-            resto?.CodigoMovimento);
+            resto?.CodigoMovimento,
+            itensEmAberto);
 
         return Ok(new CupomDto(_cupomService.GerarBase64ComprovantePagamento(comprovante)));
     }

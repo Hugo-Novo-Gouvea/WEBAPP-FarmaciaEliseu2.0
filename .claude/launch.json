@@ -1,0 +1,21 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend-farmaciaEliseu2",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$s = (dotnet user-secrets list --project backend/FarmaciaEliseu.Api | Select-String 'ConnectionStrings:FarmaciaEliseu').Line; $cs = ($s -replace '^ConnectionStrings:FarmaciaEliseu = ', '') -replace 'Database=FarmaciaEliseu;', 'Database=farmaciaEliseu2;'; $env:ConnectionStrings__FarmaciaEliseu = $cs; dotnet run --project backend/FarmaciaEliseu.Api --urls http://localhost:5080"
+      ],
+      "port": 5080
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "frontend"],
+      "port": 5173
+    }
+  ]
+}

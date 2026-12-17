@@ -97,9 +97,11 @@ export function ContasAReceberPage() {
       .filter((item) => vendasEnvolvidas.has(item.movimentosId))
       .reduce((soma, item) => soma + (item.precoTotalDiaVenda ?? 0), 0),
   )
-  const viraRestoDeConta = emCentavos(Math.max(totalDasVendas - totalSelecionado, 0))
+  const continuaEmAberto = emCentavos(Math.max(totalDasVendas - totalSelecionado, 0))
+  const itensQueContinuam = items.filter(
+    (item) => vendasEnvolvidas.has(item.movimentosId) && !selecionados.has(item.ipmId),
+  ).length
   const ehAvulso = cliente?.clientesId === CLIENTE_AVULSO_ID
-  const avulsoFicariaDevendo = ehAvulso && viraRestoDeConta > 0
 
   const alternarSelecao = (item: ItemPendente) => {
     setSelecionados((prev) => {
@@ -119,27 +121,25 @@ export function ContasAReceberPage() {
     )
   }
 
-  const imprimirComprovante = async (novoMovimentoId: number | null, vendasFechadas: number[]) => {
-    if (vendasFechadas.length === 0) return
-    await perguntarEImprimir(() => movimentosApi.getComprovantePagamento(vendasFechadas, novoMovimentoId))
+  const imprimirComprovante = async (
+    vendasPagas: number[],
+    novoMovimentoId: number | null,
+    vendasEmAberto: number[] = [],
+  ) => {
+    if (vendasPagas.length === 0) return
+    await perguntarEImprimir(() =>
+      movimentosApi.getComprovantePagamento(vendasPagas, novoMovimentoId, vendasEmAberto),
+    )
   }
 
   const abaterSelecionados = async () => {
     if (selecionados.size === 0) return
-    if (avulsoFicariaDevendo) {
-      setError('Cliente avulso não pode ficar devendo: marque todos os itens das vendas envolvidas.')
-      return
-    }
-    if (viraRestoDeConta > 0 && !funcionarioId) {
-      setError('Selecione o funcionário responsável (acima) — vai ser criada uma venda de "Resto de Conta".')
-      return
-    }
 
     const resumo =
-      viraRestoDeConta > 0
-        ? `O cliente paga ${formatMoney(totalSelecionado)}.\n\n` +
-          `${vendasEnvolvidas.size} venda(s) envolvida(s), somando ${formatMoney(totalDasVendas)}.\n` +
-          `Elas serão fechadas e ${formatMoney(viraRestoDeConta)} virará uma venda nova de "Resto de Conta".\n\nConfirma?`
+      continuaEmAberto > 0
+        ? `O cliente paga ${formatMoney(totalSelecionado)} (${selecionados.size} item(ns) marcado(s)).\n\n` +
+          `Os outros ${itensQueContinuam} item(ns) dessas vendas (${formatMoney(continuaEmAberto)}) ` +
+          `continuam em aberto, do jeito que estão.\n\nConfirma?`
         : `O cliente paga ${formatMoney(totalSelecionado)}, quitando ${vendasEnvolvidas.size} venda(s) por completo.\n\nConfirma?`
 
     if (!window.confirm(resumo)) return
@@ -150,16 +150,16 @@ export function ContasAReceberPage() {
         ipmIds: Array.from(selecionados),
         valorPago: totalSelecionado,
         funcionariosId: funcionarioId || null,
+        manterItensEmAberto: true,
       })
       setSucesso(
-        resultado.novoMovimentoId
-          ? `${resultado.vendasFechadas} venda(s) fechada(s). Restante de ${formatMoney(resultado.valorRestante)} lançado como "Resto de Conta" (movimento #${resultado.novoMovimentoId}).`
+        resultado.valorRestante > 0
+          ? `Pago ${formatMoney(resultado.valorPago)}. Continua em aberto ${formatMoney(resultado.valorRestante)} (${itensQueContinuam} item(ns)).`
           : `${resultado.vendasFechadas} venda(s) quitada(s) com sucesso.`,
       )
-      const vendasFechadasIds = Array.from(vendasEnvolvidas)
       setSelecionados(new Set())
       carregar()
-      await imprimirComprovante(resultado.novoMovimentoId, vendasFechadasIds)
+      await imprimirComprovante(resultado.movimentosPagos, null, resultado.movimentosEmAberto)
     } catch (err) {
       setError(getErrorMessage(err, 'Não foi possível dar baixa.'))
       carregar()
@@ -197,10 +197,9 @@ export function ContasAReceberPage() {
         funcionariosId: funcionarioId || null,
       })
       setRestoAberto(false)
-      const vendasFechadasIds = Array.from(vendasEnvolvidas)
       setSelecionados(new Set())
       carregar()
-      await imprimirComprovante(resultado.novoMovimentoId, vendasFechadasIds)
+      await imprimirComprovante(resultado.movimentosPagos, resultado.novoMovimentoId)
       if (resultado.novoMovimentoId) {
         setSucesso(
           `${resultado.vendasFechadas} venda(s) fechada(s). Restante de ${formatMoney(resultado.valorRestante)} lançado como "Resto de Conta" (movimento #${resultado.novoMovimentoId}).`,
@@ -298,6 +297,7 @@ export function ContasAReceberPage() {
                     />
                   </TableCell>
                   <TableCell>Movimento</TableCell>
+                  {ehAvulso && <TableCell>Nome</TableCell>}
                   <TableCell>Produto</TableCell>
                   <TableCell align="right">Qtd.</TableCell>
                   <TableCell align="right">Valor</TableCell>
@@ -318,6 +318,7 @@ export function ContasAReceberPage() {
                         <Checkbox checked={selecionados.has(item.ipmId)} />
                       </TableCell>
                       <TableCell>{item.codigoMovimento ?? item.movimentosId}</TableCell>
+                      {ehAvulso && <TableCell>{item.clientesNome}</TableCell>}
                       <TableCell>{item.produtosDescricao}</TableCell>
                       <TableCell align="right">{item.quantidade}</TableCell>
                       <TableCell align="right">{formatMoney(item.precoTotalDiaVenda)}</TableCell>
@@ -326,14 +327,14 @@ export function ContasAReceberPage() {
                   ))}
                 {loading && (
                   <TableRow>
-                    <TableCell colSpan={6} align="center">
+                    <TableCell colSpan={ehAvulso ? 7 : 6} align="center">
                       Carregando...
                     </TableCell>
                   </TableRow>
                 )}
                 {!loading && items.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} align="center">
+                    <TableCell colSpan={ehAvulso ? 7 : 6} align="center">
                       Nenhum item em aberto para este cliente.
                     </TableCell>
                   </TableRow>
@@ -358,16 +359,10 @@ export function ContasAReceberPage() {
                 {vendasEnvolvidas.size > 0 &&
                   ` · ${vendasEnvolvidas.size} venda(s) envolvida(s), total ${formatMoney(totalDasVendas)}`}
               </Typography>
-              {avulsoFicariaDevendo ? (
+              {continuaEmAberto > 0 && (
                 <Typography variant="body2" color="warning.main">
-                  Cliente avulso não pode ficar devendo: marque todos os itens das vendas envolvidas.
+                  {itensQueContinuam} item(ns) dessas vendas ({formatMoney(continuaEmAberto)}) continuam em aberto
                 </Typography>
-              ) : (
-                viraRestoDeConta > 0 && (
-                  <Typography variant="body2" color="warning.main">
-                    {formatMoney(viraRestoDeConta)} vira uma venda nova de "Resto de Conta"
-                  </Typography>
-                )
               )}
             </Box>
             <Typography variant="h6">Valor: {formatMoney(totalSelecionado)}</Typography>
@@ -383,7 +378,7 @@ export function ContasAReceberPage() {
               variant="contained"
               startIcon={<CheckCircleIcon />}
               onClick={abaterSelecionados}
-              disabled={selecionados.size === 0 || processando || avulsoFicariaDevendo}
+              disabled={selecionados.size === 0 || processando}
             >
               Dar Baixa
             </Button>

@@ -61,7 +61,18 @@ Não existe coluna de "forma de pagamento". Ela é representada assim:
 - `valor_total` já é líquido de desconto, e é sempre igual à soma de
   `preco_total_dia_venda` dos itens (o desconto % de cada linha é aplicado no
   preço unitário gravado). `desconto_total` guarda a soma dos descontos, para
-  o cupom mostrar SUBTOTAL / DESCONTO.
+  o cupom mostrar SUBTOTAL / DESCONTO. (No sistema antigo era diferente: os
+  itens ficavam com preço cheio e o desconto só no total.)
+- Desde 16/12/2026 a venda grava o **preço sem desconto** em
+  `preco_unitario_atual` / `preco_total_atual`, para o cupom mostrar o
+  desconto de cada item. Antes disso este sistema gravava ali o mesmo preço
+  do dia da venda.
+- **Cliente avulso com nome**: `clientes_id = 1` e o nome digitado em
+  `movimentos.clientes_nome` (como o sistema antigo fazia).
+- **Pagamento de parte dos itens** (Dar Baixa): os itens pagos mudam de
+  `movimentos_id` para uma venda nova já paga, com o mesmo
+  `codigo_movimento` e a mesma `data_venda`; a venda original fica em aberto
+  com `valor_total` / `desconto_total` reduzidos.
 - **Resto de conta**: venda nova em aberto com um único item de descrição
   `RESTO DE CONTA`. O sistema antigo já trabalhava assim.
 - **Cliente avulso** = `clientes_id 1` ("CLIENTE NAO INFORMADO"); **produto

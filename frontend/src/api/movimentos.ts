@@ -17,10 +17,10 @@ export const movimentosApi = {
     apiClient
       .get<{ base64: string }>(`/movimentos/${id}/cupom`, { params: { informarValor } })
       .then((r) => r.data.base64),
-  getComprovantePagamento: (ids: number[], restoId: number | null) =>
+  getComprovantePagamento: (ids: number[], restoId: number | null, abertos: number[] = []) =>
     apiClient
       .get<{ base64: string }>('/movimentos/comprovante-pagamento', {
-        params: { ids, restoId: restoId ?? undefined },
+        params: { ids, restoId: restoId ?? undefined, abertos: abertos.length > 0 ? abertos : undefined },
         paramsSerializer: { indexes: null },
       })
       .then((r) => r.data.base64),

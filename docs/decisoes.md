@@ -13,12 +13,24 @@ detalhe da venda e cupom quebraram. O cliente não pode alterar a estrutura, ent
 a funcionalidade foi refeita com as colunas que existem. Por isso o teste
 precisa ser feito no `farmaciaEliseu2`.
 
-**Baixa de fiado no nível da venda + "Resto de Conta".** Consequência direta do
-item acima, e é como o sistema antigo trabalhava (mais de 1.400 itens "RESTO
-DE CONTA" no banco do cliente). A tela continua mostrando item por item para o operador
-escolher. A baixa é atômica (`UPDATE ... WHERE data_pagamento IS NULL`): se
-duas pessoas derem baixa na mesma venda ao mesmo tempo, a segunda recebe erro em
-vez de duplicar.
+**Baixa de fiado sem coluna de pagamento por item.** Consequência direta do
+item acima. Há dois jeitos de acertar:
+- **Dar Baixa** (decidido em 16/12/2026, pedido do cliente): paga só os
+  itens marcados. Se uma venda foi paga em parte, os itens pagos **saem** da
+  venda original e vão para uma venda nova já paga, com o mesmo DOC, o mesmo
+  cliente/funcionário e a mesma data da venda. A original continua em aberto
+  só com o que sobrou (`valor_total` e `desconto_total` diminuem). Assim
+  nenhum item é duplicado, a data da dívida não muda (Cobrança) e o
+  Fechamento de Caixa continua batendo. Antes, pagar um item fechava a
+  venda inteira e juntava o resto num item "RESTO DE CONTA"; o cliente
+  reclamou que perdia o detalhe dos itens.
+- **Resto de Conta**: o cliente entrega um valor qualquer. As vendas são
+  fechadas e a diferença vira uma venda nova com um item "RESTO DE CONTA",
+  como o sistema antigo fazia (mais de 1.400 no banco do cliente).
+
+As duas são atômicas: o `UPDATE` só acontece se a venda continua em aberto e
+com o mesmo `valor_total` que foi lido. Se duas pessoas mexerem na mesma venda
+ao mesmo tempo, a segunda recebe erro em vez de duplicar.
 
 **Desconto só em %, por item, dentro do fluxo de lançamento**
 (produto → Enter → quantidade → Enter → desconto → Enter). Já existiu desconto
@@ -32,8 +44,24 @@ porque a impressão silenciosa exige certificado pago. O backend gera os bytes,
 e o `print-agent` de cada PC envia para a impressora padrão do Windows.
 
 **"Informar valor" é a única chave que esconde dinheiro no cupom.** O sistema
-antigo trocava os valores por "APRAZO" em venda fiada. O cliente reclamou que
-marcava "Sim" e o valor não saía, e a regra foi removida.
+antigo trocava os valores por "APRAZO" em venda fiada mesmo com "Sim"; o
+cliente reclamou e a regra foi removida. Em 16/12/2026 o cliente pediu o
+"A PRAZO" de volta, mas só quando "Informar valor" = Não: venda Marcar com
+"Não" sai com "A PRAZO" na frente de cada item. Venda em Dinheiro com "Não"
+sai sem valor e sem "A PRAZO".
+
+**Desconto aparece em cada item do cupom** (16/12/2026): linha do item com o
+total sem desconto e, embaixo, "DESC 10% -2,00 = 17,98"; no fim continuam
+SUBTOTAL / DESCONTO / TOTAL. Para isso a venda grava o preço sem desconto em
+`preco_unitario_atual` / `preco_total_atual` (nenhuma tela usava essas colunas
+para cálculo) e o preço cobrado em `preco_*_dia_venda`, como sempre. O cupom só
+mostra desconto por item quando a soma dessas diferenças bate com
+`desconto_total`, então vendas antigas (e as deste sistema anteriores a
+16/12) continuam com o desconto só no fim. O percentual impresso é o
+digitado (procura o % redondo que dá exatamente o valor em centavos).
+
+**"FICA DEVENDO" em letra grande** no comprovante de pagamento (ESC ! 0x38:
+altura e largura dupla + negrito, 20 colunas).
 
 **DOC aleatório de 6 dígitos**, igual ao sistema antigo (que nunca foi
 sequencial nem único).
@@ -66,10 +94,19 @@ medido: a busca do PDV passou de ~30 ms para ~170 ms na máquina de
 desenvolvimento.
 
 **Cliente avulso não compra em "Marcar"** (decidido em 06/12/2026). A tela de
-venda troca para Dinheiro ao escolher o avulso, e o servidor recusa a venda
-fiada. No Contas a Receber, o avulso só pode quitar vendas inteiras: "Resto de
-Conta" (que criaria dívida nova para ele) fica bloqueado. As 64 vendas em
-aberto que já existiam no avulso (R$ 5.801,93) continuam lá.
+venda troca para Dinheiro **e Informar valor = Sim** ao escolher o avulso
+(16/12/2026), e o servidor recusa a venda fiada. No Contas a Receber, "Resto
+de Conta" (que criaria dívida nova) fica bloqueado para o avulso; Dar Baixa
+funciona normalmente. As 64 vendas em aberto que já existiam no avulso
+(R$ 5.801,93) continuam lá. O cliente falou em "marcar pro avulso" em
+16/12; se quiser fiado para avulso com nome, é só liberar quando houver nome.
+
+**Nome digitado do cliente avulso** (16/12/2026): ao escolher o avulso
+aparece o campo "Nome do cliente". A venda fica com `clientes_id = 1` e o
+nome digitado (em maiúsculas) em `movimentos.clientes_nome`, que é o nome que
+sai na notinha. Era assim no sistema antigo: 444 nomes diferentes no avulso
+(ex.: "FORTEC - JASON..."). Sem nome, fica "CLIENTE NAO INFORMADO". No Contas
+a Receber do avulso aparece uma coluna com o nome de cada venda.
 
 **Tela de Produtos paginada no servidor** (`GET /api/produtos?page&pageSize&search`),
 25 por página, busca por descrição ou código de barras. Clientes e

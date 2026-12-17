@@ -68,6 +68,12 @@ public class VendasController : ControllerBase
             return BadRequest($"Produto {idProdutoFaltando} não encontrado.");
         }
 
+        var nomeDigitado = dto.ClientesNome?.Trim().ToUpperInvariant();
+        if (nomeDigitado is { Length: > 200 }) nomeDigitado = nomeDigitado[..200];
+        var nomeNaVenda = cliente.ClientesId == ClienteAvulsoId && !string.IsNullOrWhiteSpace(nomeDigitado)
+            ? nomeDigitado
+            : cliente.Nome;
+
         var agora = DateTime.Now;
         var valorTotal = dto.Itens.Sum(i => i.Quantidade * i.PrecoUnitario);
         var pagoNaHora = formaPagamento == FormaPagamentoDinheiro;
@@ -76,7 +82,7 @@ public class VendasController : ControllerBase
         {
             CodigoMovimento = CodigoMovimentoGerador.Gerar(),
             ClientesId = cliente.ClientesId,
-            ClientesNome = cliente.Nome,
+            ClientesNome = nomeNaVenda,
             FuncionariosId = funcionario.FuncionariosId,
             FuncionariosNome = funcionario.Nome,
             ValorTotal = valorTotal,
@@ -98,6 +104,9 @@ public class VendasController : ControllerBase
         {
             var produto = produtosPorId[item.ProdutosId];
             var precoTotal = item.Quantidade * item.PrecoUnitario;
+            var precoSemDesconto = item.PrecoUnitarioSemDesconto is { } bruto && bruto > item.PrecoUnitario
+                ? bruto
+                : item.PrecoUnitario;
             return new ItemPorMovimento
             {
                 MovimentosId = movimento.MovimentosId,
@@ -107,8 +116,8 @@ public class VendasController : ControllerBase
                 Quantidade = item.Quantidade,
                 PrecoUnitarioDiaVenda = item.PrecoUnitario,
                 PrecoTotalDiaVenda = precoTotal,
-                PrecoUnitarioAtual = item.PrecoUnitario,
-                PrecoTotalAtual = precoTotal,
+                PrecoUnitarioAtual = precoSemDesconto,
+                PrecoTotalAtual = item.Quantidade * precoSemDesconto,
                 DataCadastro = agora,
                 Deletado = false
             };
