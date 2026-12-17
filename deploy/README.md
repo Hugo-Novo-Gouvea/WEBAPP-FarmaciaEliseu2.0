@@ -1,9 +1,15 @@
 # Implantação
 
-O sistema chega ao cliente num **pacote no pendrive**. O pacote é
-self-contained: o servidor da farmácia não precisa ter .NET nem Node instalados.
+O servidor da farmácia tem um clone deste repositório. Para atualizar, lá
+mesmo: `git pull` no `main`, gerar o pacote (passo 1) e rodar o instalador
+(passo 2). **Só o que está no `main` do GitHub chega ao cliente.** O pendrive
+não é mais usado; a pasta `PARA-O-PENDRIVE/` só manteve o nome.
 
-## 1. Gerar o pacote (na máquina de desenvolvimento)
+O que o instalador copia para `C:\FarmaciaEliseu` é self-contained: o serviço
+roda sem .NET nem Node. Já gerar o pacote (compilar) precisa do .NET SDK e do
+Node na máquina onde o script roda.
+
+## 1. Gerar o pacote (no servidor do cliente, depois do `git pull`)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\gerar-pacote.ps1
@@ -19,8 +25,8 @@ PARA-O-PENDRIVE/
   LEIA-ME-INSTALACAO.txt           <- passo a passo para quem instala
 ```
 
-**Gere de novo a cada mudança de código antes de ir ao cliente.** O zip não se
-atualiza sozinho, e já foi levada uma versão desatualizada por isso. Para
+**Gere de novo depois de cada `git pull`.** O zip não se atualiza sozinho, e
+já foi instalada uma versão desatualizada por isso. Para
 conferir, a data do `backend\FarmaciaEliseu.Api.dll` dentro do zip tem que
 ser a do último build.
 
@@ -47,7 +53,7 @@ configurada.
 
 - O banco de produção se chama **`farmaciaEliseu`** (`f` minúsculo). O
   PostgreSQL diferencia maiúsculas.
-- Extraia o zip **no disco**, não rode direto do pendrive.
+- Extraia o zip **no disco** e rode o instalador de lá.
 - Ao atualizar, apague a `C:\FarmaciaEliseu-Instalacao` antiga antes de
   extrair a nova: o "Extrair tudo" do Windows só sobrescreve e deixa arquivos
   velhos para trás.

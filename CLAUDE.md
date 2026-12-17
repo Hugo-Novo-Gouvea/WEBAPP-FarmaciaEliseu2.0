@@ -58,9 +58,29 @@ cd frontend && npm run dev
 cd frontend && npx tsc --noEmit -p tsconfig.app.json && npm run lint
 cd backend/FarmaciaEliseu.Api && dotnet build
 
-# Pacote para o pendrive do cliente (gera PARA-O-PENDRIVE/)
+# Pacote de instalação (gera PARA-O-PENDRIVE/; o nome da pasta é histórico)
 powershell -ExecutionPolicy Bypass -File deploy/gerar-pacote.ps1
 ```
+
+## Como a versão nova chega ao cliente
+
+Não se usa mais pendrive. O servidor da farmácia tem um clone deste
+repositório, e a atualização é feita **lá**:
+
+1. No PC do cliente: `git pull` no branch `main`.
+2. Ainda lá: `deploy/gerar-pacote.ps1` (compila a tela, o backend e o agente
+   de impressão e gera o zip em `PARA-O-PENDRIVE/`).
+3. Extrair o zip em `C:\FarmaciaEliseu-Instalacao` (apagando a pasta antiga
+   antes) e rodar `instalar-servidor.ps1` como Administrador. Ele reaproveita
+   a senha do banco e não mexe no banco.
+
+Consequências para quem desenvolve:
+- **O cliente só recebe o que está no `main` do GitHub.** Trabalho em outro
+  branch não chega lá: terminado, tem que ser juntado ao `main` e enviado.
+- Gerar o pacote aqui na máquina de desenvolvimento não leva nada ao cliente;
+  serve só para conferir que o build passa.
+- O pull não dá conflito com builds anteriores: `wwwroot/`, `frontend/dist/`,
+  `PARA-O-PENDRIVE/` e `appsettings.Production.json` ficam fora do git.
 
 `psql` não está no PATH: use `"/c/Program Files/PostgreSQL/18/bin/psql.exe"`.
 
@@ -83,7 +103,7 @@ frontend/                     React + TypeScript + Vite + MUI.
   src/printing/               Pergunta-e-imprime + cliente do agente local.
 print-agent/                  Programa que roda em cada PC com impressora térmica
                               (localhost:9123) e manda os bytes crus para ela.
-deploy/                       gerar-pacote.ps1 + instalador/ (o que vai no pendrive).
+deploy/                       gerar-pacote.ps1 + instalador/ (o que se roda no servidor do cliente).
 docs/                         Regras de negócio, banco e decisões.
 ```
 
@@ -101,5 +121,6 @@ docs/                         Regras de negócio, banco e decisões.
 - 787 produtos têm `\r\n` no fim da descrição; o cupom limpa isso na impressão.
 - Não existe coluna de estoque em `produtos` — o sistema não controla
   quantidade em estoque.
-- O instalador precisa ser regerado (`gerar-pacote.ps1`) a cada mudança antes
-  de ir ao cliente; o zip não se atualiza sozinho.
+- No cliente, o pacote precisa ser gerado de novo (`gerar-pacote.ps1`) depois
+  de cada `git pull`; o zip não se atualiza sozinho, e o instalador usa o zip,
+  não o código do repositório.
